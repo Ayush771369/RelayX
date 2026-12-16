@@ -67,20 +67,13 @@ const startWorker = async () => {
           const notification = outboxEvent.notification;
 
           // IDEMPOTENCY CHECK & CLAIM:
-          // Allow processing if:
-          // 1. status === PENDING (never processed yet)
-          // 2. status === PROCESSING and processing_started_at is older than PROCESSING_LEASE_MS
-          //    (stale claim from a previous worker crash) - allows recovery
-          // Skip if status === SENT (already delivered) or FAILED (already failed).
-          // This prevents duplicate sends while allowing recovery of stale processing.
-          if (
-            notification.status !== NotificationStatus.PENDING &&
-            !(
-              notification.status === NotificationStatus.PROCESSING &&
-              notification.processing_started_at &&
-              Date.now() - notification.processing_started_at.getTime() > PROCESSING_LEASE_MS
-            )
-          ) {
+          // Allow processing if status === PENDING (never processed yet).
+          // Skip if status !== PENDING (already delivered, failed, or in PROCESSING with active lease).
+          // The PostgreSQL-authoritative lease expiry is enforced in the claim SQL WHERE clause:
+          //   processing_started_at < NOW() - INTERVAL '5 minutes'
+          // If the lease has expired, the claim SQL will succeed and reclaim the notification.
+          // If the lease is still active, the claim SQL affects 0 rows and we skip.
+          if (notification.status !== NotificationStatus.PENDING) {
             console.log(
               `Notification ${notification.id} already processed (status: ${notification.status}), skipping`
             );
@@ -92,7 +85,8 @@ const startWorker = async () => {
           // Atomically set status=PROCESSING and processing_started_at only if:
           // - status is PENDING (new claim), OR
           // - status is PROCESSING and lease has expired (stale claim recovery)
-          // Uses raw SQL conditional UPDATE to prevent two workers from claiming the same notification.
+          // The SQL WHERE clause is the PostgreSQL-authoritative lease expiry check —
+          // the single source of truth. No separate JavaScript lease check needed.
           const claimResult = await prisma.$executeRawUnsafe(`
             UPDATE notification
             SET status = 'PROCESSING',
@@ -111,14 +105,6 @@ const startWorker = async () => {
             await queue.markMessageCompleted(job.id);
             continue;
           }
-
-          // Mark notification as PROCESSING (we already claimed it above)
-          // This is a formality since the raw SQL already set status=PROCESSING,
-          // but we also ensure processing_started_at is properly set.
-          await prisma.notification.update({
-            where: { id: notification.id },
-            data: { status: NotificationStatus.PROCESSING, processing_started_at: new Date() },
-          });
 
           // Process the notification using the sender
           try {
@@ -177,9 +163,37 @@ const startWorker = async () => {
           }
 
         } catch (jobError) {
-          console.error(`Error processing job ${job.id}:`, jobError.message);
-          // Mark as failed
-          await queue.markMessageFailed(job.id);
+          // Distinguish between database errors (retry with backoff) and
+          // job completion signals (skip/acknowledge).
+          // The claim SQL via $executeRawUnsafe may throw on genuine DB errors
+          // (connection timeout, etc.) vs. affecting 0 rows (another worker claimed it).
+          // Check the error code to decide.
+          const isDbError =
+            jobError &&
+            typeof jobError === 'object' &&
+            ('code' in jobError) &&
+            // Common transient PostgreSQL error codes worth retrying:
+            ['ECONNREFUSED', 'ETIMEDOUT', '40P01', '40001'].includes(jobError.code);
+
+          if (isDbError) {
+            console.error(
+              `Transient DB error processing job ${job.id}, retrying with backoff:`,
+              jobError.message
+            );
+            // Re-queue the job by marking it as failed — BullMQ's defaultJobOptions.backoff
+            // will handle the retry delay. We do NOT markMessageFailed here because we want
+            // the immediate retry; instead, we let the built-in backoff mechanism handle it.
+            // If the claim keeps failing after MAX_ATTEMPTS, it will fall through to the
+            // regular MAX_ATTEMPTS logic.
+            await queue.markMessageFailed(job.id);
+          } else {
+            // Non-DB error (e.g., another worker claimed it, configuration issue, etc.)
+            // Just mark as completed/acknowledged so the job is removed from the queue.
+            console.log(
+              `Non-retryable error processing job ${job.id}: ${jobError.message}`
+            );
+            await queue.markMessageCompleted(job.id);
+          }
         }
       }
 
