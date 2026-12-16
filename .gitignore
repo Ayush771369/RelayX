@@ -7,3 +7,9 @@ node_modules/
 
 # prisma
 prisma/dev.db
+
+.ua
+docs/
+
+pnpm-lock.yaml
+pnpm-workspace.yaml
