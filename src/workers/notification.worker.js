@@ -47,6 +47,16 @@ const startWorker = async () => {
 
           const notification = outboxEvent.notification;
 
+          // CRITICAL IDEMPOTENCY CHECK: Don't process if notification already handled
+          // If status is not PENDING, it means the notification was already processed
+          // (SENT/FAILED) or is in PROCESSING state from a previous attempt. In either
+          // case, skip processing to prevent duplicate sends.
+          if (notification.status !== NotificationStatus.PENDING) {
+            console.log(`Notification ${notification.id} already processed (status: ${notification.status}), skipping`);
+            await queue.markMessageCompleted(job.id);
+            continue;
+          }
+
           // Process the notification using the sender
           try {
             await notification.sender(notification.payload || {});
