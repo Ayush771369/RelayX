@@ -7,13 +7,24 @@ const BATCH_SIZE = 10;
 const MAX_ATTEMPTS = 3;
 const POLL_INTERVAL_MS = 2000;
 const NOTIFICATION_QUEUE_NAME = 'notification-queue';
-console.log("Worker database url: ", process.env.DATABASE_URL);
+const BULLMQ_VISIBILITY_TIMEOUT = 5 * 60 * 1000; // 5 minutes - less than 10-min relay lease
 
 const startWorker = async () => {
   console.log('Notification worker started');
 
   const queue = new Queue(NOTIFICATION_QUEUE_NAME, {
-    connection: { url: process.env.REDIS_URL }
+    connection: { url: process.env.REDIS_URL },
+    // Visibility timeout less than 10-min relay lease (10 * 60 * 1000 ms)
+    // so crashed jobs become visible for other workers/relay recovery before
+    // the relay's 10-min lease expires and revokes the claim.
+    visibilityTimeout: BULLMQ_VISIBILITY_TIMEOUT,
+    defaultJobOptions: {
+      attempts: MAX_ATTEMPTS,
+      backoff: {
+        retries: 3,
+        delay: 2000
+      }
+    }
   });
 
   while (true) {
@@ -47,21 +58,29 @@ const startWorker = async () => {
 
           const notification = outboxEvent.notification;
 
-          // CRITICAL IDEMPOTENCY CHECK: Don't process if notification already handled
-          // If status is not PENDING, it means the notification was already processed
-          // (SENT/FAILED) or is in PROCESSING state from a previous attempt. In either
-          // case, skip processing to prevent duplicate sends.
+          // CRITICAL IDEMPOTENCY CHECK & CRASH RECOVERY:
+          // If notification status is not PENDING, it was already processed
+          // (SENT/FAILED) or is in PROCESSING state from a previous attempt.
+          // Skip to prevent duplicate sends.
           if (notification.status !== NotificationStatus.PENDING) {
             console.log(`Notification ${notification.id} already processed (status: ${notification.status}), skipping`);
             await queue.markMessageCompleted(job.id);
             continue;
           }
 
+          // Mark notification as PROCESSING to prevent duplicate processing
+          // if the worker crashes before completing. On retry, the status will no longer
+          // be PENDING, preventing re-processing.
+          await prisma.notification.update({
+            where: { id: notification.id },
+            data: { status: NotificationStatus.PROCESSING },
+          });
+
           // Process the notification using the sender
           try {
             await notification.sender(notification.payload || {});
 
-            // Update notification status to SENT
+            // Update notification status from PROCESSING to SENT
             await prisma.notification.update({
               where: { id: notification.id },
               data: {
