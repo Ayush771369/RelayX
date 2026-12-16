@@ -64,6 +64,24 @@ model Notification {
   lastError  String?
 }
 
+model OutboxEvent {
+  id               String            @id @default(uuid())
+  entity_type      String            // e.g., "notification", "apiKey", etc.
+  entity_id        String            // The ID of the entity that generated the event
+  event_type       String            // Type of event (e.g., "email_send", "sms_send", "webhook_deliver")
+  payload          Json              // The data needed to process the event
+  status           OutboxStatus      @default(PENDING)
+  created_at       DateTime          @default(now())
+  published_at     DateTime?         // When the event was successfully processed
+  attempts         Int               @default(0)
+  error_message    String?           // Last error if failed
+  delay_until      DateTime?         // When to retry next (for backoff strategies)
+
+  @@index([status])
+  @@index([status, created_at])
+  @@index([entity_id])
+}
+
 
 enum UserStatus {
   ACTIVE
@@ -93,4 +111,10 @@ enum NotificationType {
   WEBHOOK
   SMS
   PUSH
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+  FAILED
 }
