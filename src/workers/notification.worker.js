@@ -87,14 +87,15 @@ const startWorker = async () => {
           // - status is PROCESSING and lease has expired (stale claim recovery)
           // The SQL WHERE clause is the PostgreSQL-authoritative lease expiry check —
           // the single source of truth. No separate JavaScript lease check needed.
+          // Use ? placeholder for parameterized query to prevent SQL injection.
           const claimResult = await prisma.$executeRawUnsafe(`
             UPDATE notification
             SET status = 'PROCESSING',
                 processing_started_at = NOW()
-            WHERE id = ${notification.id}
+            WHERE id = ?
               AND (status = 'PENDING' OR (status = 'PROCESSING' AND processing_started_at < NOW() - INTERVAL '5 minutes'))
             RETURNING *
-          `);
+          `, [notification.id]);
 
           // If no rows were updated, another worker already claimed this notification
           // (or the lease is still active). Skip processing.
@@ -107,29 +108,37 @@ const startWorker = async () => {
           }
 
           // Process the notification using the sender
-          try {
-            await notification.sender(notification.payload || {});
+          // Include notification.id as a contextual idempotency key.
+          // Providers that support idempotency keys will use it to prevent
+          // duplicate deliveries on retry. Providers that don't support it
+          // will simply ignore the extra field; the PostgreSQL status check
+          // (notification.status !== PENDING) remains the final safety net.
+          const senderPayload = {
+            ...notification.payload,
+            idempotencyKey: notification.id,
+          };
+          await notification.sender(senderPayload);
 
-            // Update notification status from PROCESSING to SENT
-            await prisma.notification.update({
-              where: { id: notification.id },
-              data: {
-                status: NotificationStatus.SENT,
-                sentAt: new Date(),
-              },
-            });
+          // Update notification status from PROCESSING to SENT
+          await prisma.notification.update({
+            where: { id: notification.id },
+            data: {
+              status: NotificationStatus.SENT,
+              sentAt: new Date(),
+            },
+          });
 
-            // Update OutboxEvent status to PUBLISHED
-            await prisma.outboxEvent.update({
-              where: { id: outboxEventId },
-              data: { status: 'PUBLISHED' }
-            });
+          // Update OutboxEvent status to PUBLISHED
+          await prisma.outboxEvent.update({
+            where: { id: outboxEventId },
+            data: { status: 'PUBLISHED' }
+          });
 
-            // Mark the BullMQ message as completed
-            await queue.markMessageCompleted(job.id);
+          // Mark the BullMQ message as completed
+          await queue.markMessageCompleted(job.id);
 
-            console.log(`Processed notification ${notification.id} from outbox ${outboxEventId}`);
-          } catch (sendError) {
+          console.log(`Processed notification ${notification.id} from outbox ${outboxEventId}`);
+        } catch (sendError) {
             // Notification send failed
             const nextAttempt = (job.attempts || 0) + 1;
 
