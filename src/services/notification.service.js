@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma.client.js';
+import { OutboxStatus } from '@prisma/client';
 
 
 const createNotification = async (project, data) => {
@@ -22,31 +23,45 @@ const createNotification = async (project, data) => {
             throw new Error('Invalid push notification payload');
         }
     }
-
     if(type === "WEBHOOK") {
         if(!payload.url || !payload.event || !payload.data) {
             throw new Error('Invalid webhook notification payload');
         }
     }
 
-    const notification = await prisma.notification.create({
-        data: {
-            projectId: project.Id,
-            type,
-            payload,
-            status: 'PENDING',
-        },
-    })
+    // Atomic transaction: create Notification + OutboxEvent together
+    const result = await prisma.$transaction(async (tx) => {
+        // 1. Create Notification record
+        const notification = await tx.notification.create({
+            data: {
+                projectId: project.Id,
+                type,
+                payload,
+                status: 'PENDING',
+            },
+        });
 
-    return {
-        id: notification.id,
-        type: notification.type,
-        status: notification.status,
-        createdAt: notification.createdAt,
-        updatedAt: notification.updatedAt,
-    }
-}
+        // 2. Create OutboxEvent linked to the notification
+        const outboxEvent = await tx.outboxEvent.create({
+            data: {
+                entity_type: 'notification',
+                entity_id: notification.id,
+                event_type: `notification_${type}_send`,
+                payload: {
+                    ...payload,
+                    notificationId: notification.id,
+                },
+                status: OutboxStatus.PENDING,
+            },
+        });
+
+        return { notification, outboxEvent };
+    });
+
+    return result;
+};
+
 
 export {
     createNotification,
-}
+};
