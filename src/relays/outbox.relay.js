@@ -20,6 +20,9 @@ import { Queue } from 'bullmq';
 
 const LEASE_DURATION_MS = 10 * 60 * 1000; // 10 minutes — max processing time + buffer
 const POLL_INTERVAL_MS = 3000; // 3 seconds — balance between latency and CPU
+const MAX_EVENTS_PER_CYCLE = 10; // Rate limit: max events to claim per poll cycle
+
+let isShuttingDown = false;
 
 // BullMQ connection — use REDIS_URL from environment
 const notificationQueue = new Queue('notification-queue', {
@@ -83,19 +86,22 @@ async function fetchAvailableEventsRaw() {
 /**
  * Attempt to CLAIM an OutboxEvent.
  * Returns the event if successfully claimed, or null if another instance got it.
+ * Includes lease check in the WHERE clause to atomically verify the claim is valid.
  */
 async function claimEvent(outboxEventId) {
+    const threshold = new Date(Date.now() - LEASE_DURATION_MS);
     const result = await prisma.$executeRawUnsafe(`
         UPDATE "OutboxEvent"
         SET "status" = 'CLAIMED', "claimed_at" = NOW()
         WHERE "id" = ${outboxEventId}
           AND "status" = 'PENDING'
+          AND ("claimed_at" IS NULL OR "claimed_at" < ${threshold})
         RETURNING *
     `);
 
     // RETURNING * may return an empty array if no rows updated
     if (!result || result.length === 0) {
-        return null; // Another relay/instance claimed it first
+        return null; // Another relay/instance claimed it first, or lease is still active
     }
 
     return result[0];
@@ -125,7 +131,9 @@ async function startRelay() {
 
     console.log('Outbox Relay running. Polling every', POLL_INTERVAL_MS / 1000, 'seconds');
 
-    while (true) {
+    let cycleCount = 0;
+
+while (true) {
         try {
             // 2. Fetch available PENDING events (respecting lease)
             // Using raw query for precise lease logic
@@ -134,18 +142,38 @@ async function startRelay() {
             if (available.length === 0) {
                 // No events to process — sleep before next poll
                 await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
+                cycleCount = 0; // reset cycle counter when no events found
                 continue;
             }
 
-            // 3. Attempt to claim each event (one at a time, or in batch)
+            cycleCount++;
+
+            // 3. Periodic stale claim reclamation every 30 cycles (~90 seconds)
+            if (cycleCount % 30 === 0) {
+                console.log('Performing periodic stale claim reclamation...');
+                await reclaimStaleClaims();
+            }
+
+            // 3. Attempt to claim events (rate-limited)
+            let eventsClaimedThisCycle = 0;
+
             for (const event of available) {
+                // Rate limit: only claim MAX_EVENTS_PER_CYCLE events per poll
+                if (eventsClaimedThisCycle >= MAX_EVENTS_PER_CYCLE) {
+                    console.log(`Rate limit reached: ${MAX_EVENTS_PER_CYCLE} events claimed this cycle, skipping remaining`);
+                    break;
+                }
+
                 // Attempt to claim — atomic check via WHERE status='PENDING'
+                // Lease check included in claimEvent() SQL
                 const claimed = await claimEvent(event.id);
 
                 if (!claimed) {
                     // Another instance claimed this event already — skip
                     continue;
                 }
+
+                eventsClaimedThisCycle++;
 
                 // 4. Push to BullMQ queue
                 try {
@@ -173,9 +201,13 @@ async function startRelay() {
                 }
             }
 
+            // Reset cycle counter after processing a batch
+            cycleCount = 0;
+
         } catch (error) {
             console.error('Relay loop error:', error.message);
             // Don't crash the entire relay; sleep and retry
+            cycleCount = 0;
         }
 
         // Sleep before next poll cycle
@@ -184,12 +216,29 @@ async function startRelay() {
 }
 
 // Start the relay process
+const shutdown = async () => {
+    console.log('Shutting down Outbox Relay...');
+    try {
+        await notificationQueue.close();
+        console.log('BullMQ queue connection closed');
+    } catch (err) {
+        console.error('Error closing BullMQ queue:', err.message);
+    }
+    isShuttingDown = true;
+    process.exit(0);
+};
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+isShuttingDown = false;
+
 startRelay().then(() => {
     // If startRelay throws (e.g., DB connection error), process exits
     // This is expected — the process manager (systemd, PM2, etc.) will restart it
 }).catch(startError => {
     console.error('Fatal error starting Outbox Relay:', startError.message);
-    process.exit(1);
+    shutdown().then(() => process.exit(1));
 });
 
 module.exports = { startRelay, reclaimStaleClaims, fetchAvailableEventsRaw, claimEvent, pushJobToBullMQ };
