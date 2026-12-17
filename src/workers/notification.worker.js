@@ -5,6 +5,7 @@ import { prisma } from '../config/prisma.client.js';
 import { sendNotification } from '../services/notificationSender.service.js';
 import { ProviderOutcomeType } from '../providers/provider.contract.js';
 import { createNotificationJobProcessor } from './notificationJobProcessor.js';
+import { persistTerminalNotificationState } from './terminalNotificationState.js';
 
 const NOTIFICATION_QUEUE_NAME = 'notification-queue';
 const MAX_ATTEMPTS = 3;
@@ -25,17 +26,13 @@ async function persistSent(notification) {
     });
 }
 
-async function persistTerminalFailure(notificationId, status, error) {
-    await prisma.notification.update({
-        where: { id: notificationId },
-        data: {
-            status,
-            provider_outcome: status === NotificationStatus.FAILED
-                ? ProviderOutcome.DEFINITIVE_FAILURE
-                : ProviderOutcome.OUTCOME_UNKNOWN,
-            provider_outcome_at: new Date(),
-            lastError: error?.message ?? 'Notification delivery failed'
-        }
+async function persistTerminalFailure(notificationId, status, providerOutcome, error) {
+    await persistTerminalNotificationState({
+        prisma,
+        notificationId,
+        status,
+        providerOutcome,
+        error
     });
 }
 
@@ -70,15 +67,30 @@ export async function startWorker() {
                 try {
                     await persistSent(await loadNotification(entityId));
                 } catch {
-                    await persistTerminalFailure(entityId, NotificationStatus.DELIVERY_UNKNOWN, error);
+                    await persistTerminalFailure(
+                        entityId,
+                        NotificationStatus.DELIVERY_UNKNOWN,
+                        ProviderOutcome.DEFINITIVE_SUCCESS,
+                        error
+                    );
                 }
                 return;
             }
             if (job.data?.providerOutcome === ProviderOutcomeType.OUTCOME_UNKNOWN) {
-                await persistTerminalFailure(entityId, NotificationStatus.DELIVERY_UNKNOWN, error);
+                await persistTerminalFailure(
+                    entityId,
+                    NotificationStatus.DELIVERY_UNKNOWN,
+                    ProviderOutcome.OUTCOME_UNKNOWN,
+                    error
+                );
                 return;
             }
-            await persistTerminalFailure(entityId, NotificationStatus.FAILED, error);
+            await persistTerminalFailure(
+                entityId,
+                NotificationStatus.FAILED,
+                ProviderOutcome.DEFINITIVE_FAILURE,
+                error
+            );
         } catch (databaseError) {
             console.error(
                 `Terminal notification state ${entityId} could not be persisted`,

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createNotificationJobProcessor } from '../src/workers/notificationJobProcessor.js';
 import { ProviderOutcomeType } from '../src/providers/provider.contract.js';
+import { persistTerminalNotificationState } from '../src/workers/terminalNotificationState.js';
 
 const NotificationStatus = {
     PENDING: 'PENDING',
@@ -182,4 +183,109 @@ test('crash recovery with durable provider success skips provider and persists S
     await processor(job);
     assert.equal(providerCalls, 0);
     assert.equal(notification.status, NotificationStatus.SENT);
+});
+
+test('provider success with permanent SENT persistence failure remains known success', async () => {
+    const notification = { provider_request_key: 'provider-request-stable' };
+    const prisma = {
+        notification: {
+            update: async ({ data }) => Object.assign(notification, data)
+        }
+    };
+
+    await persistTerminalNotificationState({
+        prisma,
+        notificationId: 'provider-success-permanent',
+        status: NotificationStatus.DELIVERY_UNKNOWN,
+        providerOutcome: ProviderOutcome.DEFINITIVE_SUCCESS,
+        error: new Error('SENT persistence unavailable')
+    });
+
+    assert.equal(notification.status, NotificationStatus.DELIVERY_UNKNOWN);
+    assert.equal(notification.provider_outcome, ProviderOutcome.DEFINITIVE_SUCCESS);
+    assert.equal(notification.provider_request_key, 'provider-request-stable');
+});
+
+test('provider success with transient SENT persistence failure can persist SENT', async () => {
+    let providerCalls = 0;
+    let sentFailures = 1;
+    const notification = {
+        id: 'known-success-transient',
+        status: NotificationStatus.PENDING,
+        provider_request_key: null,
+        provider_outcome: ProviderOutcome.PENDING,
+        processing_started_at: null
+    };
+    const prisma = {
+        notification: {
+            findUnique: async () => notification,
+            updateMany: async () => { notification.status = NotificationStatus.PROCESSING; return { count: 1 }; },
+            update: async ({ data }) => {
+                if (data.provider_outcome) notification.provider_outcome = data.provider_outcome;
+                if (data.status === NotificationStatus.SENT && sentFailures > 0) {
+                    sentFailures--;
+                    throw new Error('transient SENT persistence failure');
+                }
+                if (data.status) notification.status = data.status;
+            }
+        }
+    };
+    const processor = createNotificationJobProcessor({
+        prisma,
+        NotificationStatus,
+        ProviderOutcome,
+        sendNotification: async () => {
+            providerCalls++;
+            return { outcome: ProviderOutcomeType.DEFINITIVE_SUCCESS };
+        }
+    });
+    const job = { data: { entity_id: notification.id }, async updateData(data) { this.data = data; } };
+
+    await assert.rejects(processor(job), /SENT_PERSISTENCE_PENDING/);
+    await processor(job);
+
+    assert.equal(providerCalls, 1);
+    assert.equal(notification.status, NotificationStatus.SENT);
+});
+
+test('genuine provider outcome unknown remains unknown', async () => {
+    const notification = { provider_request_key: 'unknown-request' };
+    const prisma = {
+        notification: {
+            update: async ({ data }) => Object.assign(notification, data)
+        }
+    };
+
+    await persistTerminalNotificationState({
+        prisma,
+        notificationId: 'unknown-provider',
+        status: NotificationStatus.DELIVERY_UNKNOWN,
+        providerOutcome: ProviderOutcome.OUTCOME_UNKNOWN,
+        error: new Error('provider outcome could not be determined')
+    });
+
+    assert.equal(notification.status, NotificationStatus.DELIVERY_UNKNOWN);
+    assert.equal(notification.provider_outcome, ProviderOutcome.OUTCOME_UNKNOWN);
+    assert.equal(notification.provider_request_key, 'unknown-request');
+});
+
+test('exhausted definitive provider failure retains FAILED semantics', async () => {
+    const notification = { provider_request_key: 'failed-request' };
+    const prisma = {
+        notification: {
+            update: async ({ data }) => Object.assign(notification, data)
+        }
+    };
+
+    await persistTerminalNotificationState({
+        prisma,
+        notificationId: 'definitive-failure',
+        status: NotificationStatus.FAILED,
+        providerOutcome: ProviderOutcome.DEFINITIVE_FAILURE,
+        error: new Error('provider exhausted retries')
+    });
+
+    assert.equal(notification.status, NotificationStatus.FAILED);
+    assert.equal(notification.provider_outcome, ProviderOutcome.DEFINITIVE_FAILURE);
+    assert.equal(notification.provider_request_key, 'failed-request');
 });
