@@ -67,19 +67,20 @@ async function reclaimStaleClaims() {
 /**
  * Fetch available PENDING OutboxEvents, respecting lease locks.
  * Returns events that are eligible for claiming (no active claim or stale claim).
- * Uses parameterized query with $1::timestamp to avoid type mismatch
- * (claimed_at is timestamp without time zone, JavaScript Date defaults to timestamptz).
+ * Uses SQL NOW() - INTERVAL 'X minutes' directly — no JavaScript Date parameters,
+ * avoiding the timestamp without time zone / with time zone type mismatch entirely.
+ * This matches the pattern used in notification.worker.js for processing_started_at lease checks.
  */
 async function fetchAvailableEventsRaw() {
-    const threshold = new Date(Date.now() - LEASE_DURATION_MS);
+    const intervalMinutes = LEASE_DURATION_MS / 60000; // 10
 
     const results = await prisma.$queryRawUnsafe(`
         SELECT * FROM "OutboxEvent"
         WHERE "status" = 'PENDING'
-          AND ("claimed_at" IS NULL OR "claimed_at" < $1::timestamp)
+          AND ("claimed_at" IS NULL OR "claimed_at" < NOW() - INTERVAL '${intervalMinutes} minutes')
         ORDER BY "created_at" ASC
         LIMIT 50
-    `, [threshold]);
+    `);
 
     // Return the results array (may be empty)
     return results;
@@ -89,19 +90,21 @@ async function fetchAvailableEventsRaw() {
  * Attempt to CLAIM an OutboxEvent.
  * Returns the event if successfully claimed, or null if another instance got it.
  * Includes lease check in the WHERE clause to atomically verify the claim is valid.
- * Uses parameterized query with $1::timestamp to avoid type mismatch
- * (claimed_at is timestamp without time zone, JavaScript Date defaults to timestamptz).
+ * Uses SQL NOW() - INTERVAL 'X minutes' directly — no JavaScript Date parameters,
+ * avoiding the timestamp without time zone / with time zone type mismatch entirely.
+ * This matches the claim lease pattern used in notification.worker.js.
  */
 async function claimEvent(outboxEventId) {
-    const threshold = new Date(Date.now() - LEASE_DURATION_MS);
+    const intervalMinutes = LEASE_DURATION_MS / 60000; // 10
+
     const result = await prisma.$executeRawUnsafe(`
         UPDATE "OutboxEvent"
         SET "status" = 'CLAIMED', "claimed_at" = NOW()
         WHERE "id" = ${outboxEventId}
           AND "status" = 'PENDING'
-          AND ("claimed_at" IS NULL OR "claimed_at" < $1::timestamp)
+          AND ("claimed_at" IS NULL OR "claimed_at" < NOW() - INTERVAL '${intervalMinutes} minutes')
         RETURNING *
-    `, [threshold]);
+    `);
 
     // RETURNING * may return an empty array if no rows updated
     if (!result || result.length === 0) {
