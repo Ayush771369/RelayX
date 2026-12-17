@@ -1,30 +1,39 @@
-// accept a full notification object and send it via email
-import { sendEmail } from '../providers/email.provider.js';
-import { sendSMS } from '../providers/sms.provider.js';
-import { sendPush } from '../providers/push.provider.js';
-import { sendWebhook } from '../providers/webhook.provider.js';
+import { emailProvider } from '../providers/email.provider.js';
+import { smsProvider } from '../providers/sms.provider.js';
+import { pushProvider } from '../providers/push.provider.js';
+import { webhookProvider } from '../providers/webhook.provider.js';
+import { ProviderOutcomeType } from '../providers/provider.contract.js';
 
+const providers = {
+    EMAIL: emailProvider,
+    SMS: smsProvider,
+    PUSH: pushProvider,
+    WEBHOOK: webhookProvider
+};
 
-const sendNotification = async (notification) => {
-    const {type, payload } = notification;
-    switch(type) {
-        case 'EMAIL':
-            await sendEmail({...payload, notificationId: notification.id});
-            return;
-        case 'SMS':
-            await sendSMS(payload);
-            return;
-        case 'PUSH':
-            await sendPush(payload);
-            return;
-        case 'WEBHOOK':
-            await sendWebhook(payload);
-            return;
-        default:
-            throw new Error(`Unsupported notification type: ${type}`);
+const getProvider = (type, providerRegistry = providers) => {
+    const provider = providerRegistry[type];
+    if (!provider) throw new Error(`Unsupported notification type: ${type}`);
+    return provider;
+};
+
+const sendNotification = async (notification, requestIdentity = notification.id, providerRegistry = providers) => {
+    const provider = getProvider(notification.type, providerRegistry);
+    let result = await provider.send({ notification, requestIdentity });
+
+    if (result.outcome === ProviderOutcomeType.OUTCOME_UNKNOWN &&
+        provider.supportsOutcomeLookup &&
+        typeof provider.lookupOutcome === 'function') {
+        result = await provider.lookupOutcome({ notification, requestIdentity });
     }
-}
 
-export {
-    sendNotification,
-}
+    if (result.outcome === ProviderOutcomeType.OUTCOME_UNKNOWN &&
+        provider.supportsIdempotency &&
+        typeof provider.send === 'function') {
+        result = await provider.send({ notification, requestIdentity });
+    }
+
+    return { provider, ...result };
+};
+
+export { getProvider, sendNotification };

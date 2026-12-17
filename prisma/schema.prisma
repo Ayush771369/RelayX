@@ -14,76 +14,81 @@ datasource db {
 }
 
 model User {
-  Id         String   @id @default(uuid())
-  email      String   @unique
-  name       String
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  projects   Project[]
-  status     UserStatus @default(ACTIVE)
+  Id        String     @id @default(uuid())
+  email     String     @unique
+  name      String
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  projects  Project[]
+  status    UserStatus @default(ACTIVE)
 }
 
 model Project {
-  Id         String          @id @default(uuid())
-  name       String
-  createdAt  DateTime        @default(now())
-  updatedAt  DateTime        @updatedAt
-  apiKeys    APIKey[]
-  userId     String
-  user       User            @relation(fields: [userId], references: [Id])
-  status     ProjectStatus   @default(ACTIVE)
-  rateLimit  Int             @default(1000)
-  dailyQuota Int             @default(10000)
-  @@index([userId])
+  Id            String         @id @default(uuid())
+  name          String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  apiKeys       APIKey[]
+  userId        String
+  user          User           @relation(fields: [userId], references: [Id])
+  status        ProjectStatus  @default(ACTIVE)
+  rateLimit     Int            @default(1000)
+  dailyQuota    Int            @default(10000)
   notifications Notification[]
+
+  @@index([userId])
 }
 
 model APIKey {
-  Id         String   @id @default(uuid())
-  key        String   @unique
-  projectId  String
-  project    Project  @relation(fields: [projectId], references: [Id])
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  status     ApiKeyStatus @default(ACTIVE)
+  Id        String       @id @default(uuid())
+  key       String       @unique
+  projectId String
+  project   Project      @relation(fields: [projectId], references: [Id])
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  status    ApiKeyStatus @default(ACTIVE)
+
   @@index([projectId])
 }
 
 model Notification {
-  id          String    @id @default(uuid())
-  projectId   String
-  project     Project   @relation(fields: [projectId], references: [Id])
-  type        NotificationType
-  status      NotificationStatus @default(PENDING)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  payload     Json   // Store notification payload as JSON
+  id                    String             @id @default(uuid())
+  projectId             String
+  project               Project            @relation(fields: [projectId], references: [Id])
+  type                  NotificationType
+  status                NotificationStatus @default(PENDING)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  payload               Json // Store notification payload as JSON
+  attempts              Int                @default(0)
+  provider              String?
+  lastError             String?
+  provider_request_key  String?
+  provider_outcome      ProviderOutcome    @default(PENDING)
+  provider_outcome_at   DateTime?
+  processing_started_at DateTime? // Initial timestamp when notification begins processing; not a worker lease
+
   @@index([projectId])
-  attempts    Int     @default(0)
-  provider   String?
-  lastError  String?
-  processing_started_at  DateTime? // Initial timestamp when notification begins processing; not a worker lease
 }
 
 model OutboxEvent {
-  id               String            @id @default(uuid())
-  entity_type      String            // e.g., "notification", "apiKey", etc.
-  entity_id        String            // The ID of the entity that generated the event
-  event_type       String            // Type of event (e.g., "email_send", "sms_send", "webhook_deliver")
-  payload          Json              // The data needed to process the event
-  status           OutboxStatus      @default(PENDING)
-  created_at       DateTime          @default(now())
-  published_at     DateTime?         // When the event was successfully processed
-  claimed_at       DateTime?         // Timestamp when claim was made (for lease-based recovery)
-  attempts         Int               @default(0)
-  error_message    String?           // Last error if failed
-  delay_until      DateTime?         // When to retry next (for backoff strategies)
+  id            String       @id @default(uuid())
+  entity_type   String // e.g., "notification", "apiKey", etc.
+  entity_id     String // The ID of the entity that generated the event
+  event_type    String // Type of event (e.g., "email_send", "sms_send", "webhook_deliver")
+  payload       Json // The data needed to process the event
+  status        OutboxStatus @default(PENDING)
+  created_at    DateTime     @default(now())
+  published_at  DateTime? // When the event was successfully processed
+  claimed_at    DateTime? // Timestamp when claim was made (for lease-based recovery)
+  attempts      Int          @default(0)
+  error_message String? // Last error if failed
+  delay_until   DateTime? // When to retry next (for backoff strategies)
 
   @@index([status])
   @@index([status, created_at])
   @@index([entity_id])
 }
-
 
 enum UserStatus {
   ACTIVE
@@ -106,6 +111,14 @@ enum NotificationStatus {
   PROCESSING
   SENT
   FAILED
+  DELIVERY_UNKNOWN
+}
+
+enum ProviderOutcome {
+  PENDING
+  DEFINITIVE_SUCCESS
+  DEFINITIVE_FAILURE
+  OUTCOME_UNKNOWN
 }
 
 enum NotificationType {
