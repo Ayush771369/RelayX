@@ -62,7 +62,7 @@ model Notification {
   attempts    Int     @default(0)
   provider   String?
   lastError  String?
-  processing_started_at  DateTime? // Timestamp when worker began processing (for lease-based recovery)
+  processing_started_at  DateTime? // Initial timestamp when notification begins processing; not a worker lease
 }
 
 model OutboxEvent {

@@ -1,4 +1,3 @@
-//create a redis client and connect to redis server
 import redis from 'redis';
 
 export const redisClient = redis.createClient({
@@ -7,5 +6,16 @@ export const redisClient = redis.createClient({
 
 redisClient.on('error', (err) => console.error('Redis Client Error', err));
 
-await redisClient.connect();
+let connectPromise;
+
+export async function ensureRedisConnected() {
+    if (redisClient.isOpen) return;
+    if (!connectPromise) {
+        connectPromise = redisClient.connect().catch((error) => {
+            connectPromise = undefined;
+            throw error;
+        });
+    }
+    await connectPromise;
+}
 

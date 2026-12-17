@@ -12,8 +12,6 @@ app.get('/health', (req, res) => {
   res.status(200).json({ status: 'OK', message: 'Server is healthy' });
 });
 
-console.log("Server database url: ", process.env.DATABASE_URL);
-
 app.get("/", (req, res) => {
     res.send("Notification backend is running 🚀");
 });
@@ -37,6 +35,30 @@ app.get("/test-db", async (req, res) => {
     }
 });
 
-app.listen(PORT, () => {
-  logger.info(`Server is running on port ${PORT}`);
+async function startServer() {
+  await prisma.$connect();
+  const server = app.listen(PORT, () => {
+    logger.info(`Server is running on port ${PORT}`);
+  });
+
+  server.on('error', (error) => {
+    console.error('API server error:', error.message);
+    process.exit(1);
+  });
+
+  const shutdown = async (signal) => {
+    console.log(`API shutting down (${signal})`);
+    server.close(async () => {
+      await prisma.$disconnect();
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+startServer().catch((error) => {
+  console.error('API failed to start:', error.message);
+  process.exit(1);
 });

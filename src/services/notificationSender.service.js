@@ -9,7 +9,7 @@ const sendNotification = async (notification) => {
     const {type, payload } = notification;
     switch(type) {
         case 'EMAIL':
-            await sendEmail(payload);
+            await sendEmail({...payload, notificationId: notification.id});
             return;
         case 'SMS':
             await sendSMS(payload);

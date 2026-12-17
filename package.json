@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "nodemon src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "relay": "node src/relay.js",
+    "worker": "node src/worker.js"
   },
   "author": "Ayush",
   "license": "ISC",
