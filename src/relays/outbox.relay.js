@@ -241,4 +241,4 @@ startRelay().then(() => {
     shutdown().then(() => process.exit(1));
 });
 
-module.exports = { startRelay, reclaimStaleClaims, fetchAvailableEventsRaw, claimEvent, pushJobToBullMQ };
+export{ startRelay, reclaimStaleClaims, fetchAvailableEventsRaw, claimEvent, pushJobToBullMQ };
