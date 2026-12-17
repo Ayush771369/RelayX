@@ -7,7 +7,7 @@ import { ProviderOutcomeType } from '../providers/provider.contract.js';
 import { createNotificationJobProcessor } from './notificationJobProcessor.js';
 import { persistTerminalNotificationState } from './terminalNotificationState.js';
 
-const NOTIFICATION_QUEUE_NAME = 'notification-queue';
+const NOTIFICATION_QUEUE_NAME = process.env.NOTIFICATION_QUEUE_NAME || 'notification-queue';
 const MAX_ATTEMPTS = 3;
 const BACKOFF_DELAY_MS = 2000;
 
