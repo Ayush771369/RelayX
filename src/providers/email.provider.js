@@ -1,4 +1,5 @@
 import { providerFailure, providerSuccess, providerUnknown } from './provider.contract.js';
+import { appendFileSync } from 'node:fs';
 
 const mockRequests = new Map();
 const mockOutcomes = new Map();
@@ -9,6 +10,25 @@ export const emailProvider = {
     supportsIdempotency: true,
     supportsOutcomeLookup: true,
     async send({ notification, requestIdentity }) {
+        if (process.env.MOCK_PROVIDER_URL) {
+            const response = await fetch(process.env.MOCK_PROVIDER_URL, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ requestIdentity, notification })
+            });
+            if (!response.ok) {
+                return providerFailure(new Error(`Independent mock provider HTTP ${response.status}`));
+            }
+            const result = await response.json();
+            if (result.outcome === 'DEFINITIVE_SUCCESS') {
+                return providerSuccess({ providerRequestIdentity: requestIdentity, independentMock: true });
+            }
+            if (result.outcome === 'OUTCOME_UNKNOWN') {
+                return providerUnknown(new Error(result.error || 'Independent mock provider unknown outcome'));
+            }
+            return providerFailure(new Error(result.error || 'Independent mock provider failure'));
+        }
+
         const payload = notification.payload;
         if (!payload.to || !payload.subject || !payload.body) {
             return providerFailure(new Error('Invalid email payload'));
@@ -39,6 +59,12 @@ export const emailProvider = {
 
         mockOutcomes.set(requestIdentity, 'SUCCESS');
         mockRequests.set(requestIdentity, { attempts, outcome: 'SUCCESS' });
+        if (process.env.MOCK_PROVIDER_REQUEST_LOG) {
+            appendFileSync(
+                process.env.MOCK_PROVIDER_REQUEST_LOG,
+                JSON.stringify({ requestIdentity, outcome: 'SUCCESS', pid: process.pid, timestamp: new Date().toISOString() }) + '\n'
+            );
+        }
         console.log(`Mock email sent for notification ${requestIdentity}`);
         return providerSuccess({ providerRequestIdentity: requestIdentity });
     },
