@@ -74,6 +74,7 @@ model OutboxEvent {
   status           OutboxStatus      @default(PENDING)
   created_at       DateTime          @default(now())
   published_at     DateTime?         // When the event was successfully processed
+  claimed_at       DateTime?         // Timestamp when claim was made (for lease-based recovery)
   attempts         Int               @default(0)
   error_message    String?           // Last error if failed
   delay_until      DateTime?         // When to retry next (for backoff strategies)
