@@ -67,7 +67,8 @@ async function reclaimStaleClaims() {
 /**
  * Fetch available PENDING OutboxEvents, respecting lease locks.
  * Returns events that are eligible for claiming (no active claim or stale claim).
- * Uses parameterized query to safely pass the threshold Date.
+ * Uses parameterized query with $1::timestamp to avoid type mismatch
+ * (claimed_at is timestamp without time zone, JavaScript Date defaults to timestamptz).
  */
 async function fetchAvailableEventsRaw() {
     const threshold = new Date(Date.now() - LEASE_DURATION_MS);
@@ -75,7 +76,7 @@ async function fetchAvailableEventsRaw() {
     const results = await prisma.$queryRawUnsafe(`
         SELECT * FROM "OutboxEvent"
         WHERE "status" = 'PENDING'
-          AND ("claimed_at" IS NULL OR "claimed_at" < $1)
+          AND ("claimed_at" IS NULL OR "claimed_at" < $1::timestamp)
         ORDER BY "created_at" ASC
         LIMIT 50
     `, [threshold]);
@@ -88,7 +89,8 @@ async function fetchAvailableEventsRaw() {
  * Attempt to CLAIM an OutboxEvent.
  * Returns the event if successfully claimed, or null if another instance got it.
  * Includes lease check in the WHERE clause to atomically verify the claim is valid.
- * Uses parameterized query with $1 for the threshold Date.
+ * Uses parameterized query with $1::timestamp to avoid type mismatch
+ * (claimed_at is timestamp without time zone, JavaScript Date defaults to timestamptz).
  */
 async function claimEvent(outboxEventId) {
     const threshold = new Date(Date.now() - LEASE_DURATION_MS);
@@ -97,7 +99,7 @@ async function claimEvent(outboxEventId) {
         SET "status" = 'CLAIMED', "claimed_at" = NOW()
         WHERE "id" = ${outboxEventId}
           AND "status" = 'PENDING'
-          AND ("claimed_at" IS NULL OR "claimed_at" < $1)
+          AND ("claimed_at" IS NULL OR "claimed_at" < $1::timestamp)
         RETURNING *
     `, [threshold]);
 
