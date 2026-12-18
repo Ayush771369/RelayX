@@ -14,13 +14,31 @@ datasource db {
 }
 
 model User {
-  Id        String     @id @default(uuid())
-  email     String     @unique
-  name      String
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
-  projects  Project[]
-  status    UserStatus @default(ACTIVE)
+  Id            String         @id @default(uuid())
+  email         String         @unique
+  name          String
+  passwordHash  String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  projects      Project[]
+  authSessions  AuthSession[]
+  status        UserStatus     @default(ACTIVE)
+}
+
+model AuthSession {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [Id], onDelete: Cascade)
+  refreshTokenHash String
+  userAgent       String?
+  ipAddress       String?
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+  revokedAt       DateTime?
+
+  @@index([userId])
+  @@index([refreshTokenHash])
+  @@index([expiresAt])
 }
 
 model Project {
