@@ -4,12 +4,16 @@ import { prisma } from '../config/prisma.client.js';
 
 // JWT configuration
 const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET;
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
 const ACCESS_TOKEN_EXPIRY = process.env.ACCESS_TOKEN_EXPIRY || '15m'; // 15 minutes
 const REFRESH_TOKEN_EXPIRY_DAYS = parseInt(process.env.REFRESH_TOKEN_EXPIRY_DAYS || '30', 10); // 30 days
+const MIN_SECRET_BYTES = 32;
 
-if (!JWT_ACCESS_SECRET || !JWT_REFRESH_SECRET) {
-  throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be set in environment variables');
+if (!JWT_ACCESS_SECRET) {
+  throw new Error('JWT_ACCESS_SECRET must be set in environment variables');
+}
+
+if (Buffer.byteLength(JWT_ACCESS_SECRET, 'utf8') < MIN_SECRET_BYTES) {
+  throw new Error('JWT_ACCESS_SECRET must be at least 32 bytes');
 }
 
 /**

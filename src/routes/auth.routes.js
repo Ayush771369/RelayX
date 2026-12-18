@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../middlewares/auth.middleware.js';
+import { authRateLimit } from '../middlewares/authRateLimit.middleware.js';
 import {
   registerSchema,
   loginSchema,
@@ -49,7 +50,7 @@ const router = Router();
  *       400:
  *         description: Validation error
  */
-router.post('/register', validate(registerSchema), registerController);
+router.post('/register', authRateLimit('register'), validate(registerSchema), registerController);
 
 /**
  * @swagger
@@ -78,7 +79,7 @@ router.post('/register', validate(registerSchema), registerController);
  *       400:
  *         description: Validation error
  */
-router.post('/login', validate(loginSchema), loginController);
+router.post('/login', authRateLimit('login'), validate(loginSchema), loginController);
 
 /**
  * @swagger
@@ -104,7 +105,7 @@ router.post('/login', validate(loginSchema), loginController);
  *       400:
  *         description: Validation error
  */
-router.post('/refresh', validate(refreshSchema), refreshController);
+router.post('/refresh', authRateLimit('refresh'), validate(refreshSchema), refreshController);
 
 /**
  * @swagger

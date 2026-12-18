@@ -8,6 +8,7 @@ import {
   findValidSession,
   revokeSession,
   revokeAllUserSessions,
+  REFRESH_TOKEN_EXPIRY_DAYS,
 } from './token.service.js';
 import { AppError } from '../utils/appError.js';
 
@@ -20,6 +21,9 @@ import { AppError } from '../utils/appError.js';
  * @returns {Promise<Object>} User and tokens
  */
 export async function register({ email, password, name }) {
+  // Normalize email: trim whitespace and lowercase
+  email = email?.trim().toLowerCase();
+
   // Check if user already exists
   const existingUser = await prisma.user.findUnique({ where: { email } });
   if (existingUser) {
@@ -70,6 +74,9 @@ export async function register({ email, password, name }) {
  * @returns {Promise<Object>} User and tokens
  */
 export async function login({ email, password, meta = {} }) {
+  // Normalize email: trim whitespace and lowercase
+  email = email?.trim().toLowerCase();
+
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user || !user.passwordHash) {
     throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
@@ -124,14 +131,43 @@ export async function refresh(refreshToken) {
   const newRefreshToken = generateOpaqueToken();
   const newRefreshTokenHash = hashRefreshToken(newRefreshToken);
 
-  // Revoke old session and create new one
-  await revokeSession(refreshTokenHash);
-  await createAuthSession({
-    userId: session.user.id,
-    refreshTokenHash: newRefreshTokenHash,
-    userAgent: session.userAgent,
-    ip: session.ip,
+  // Atomic rotation: revoke old session and create new one in a single transaction
+  const rotated = await prisma.$transaction(async (tx) => {
+    // Conditionally revoke the old session (only if still valid and not revoked)
+    const updated = await tx.authSession.updateMany({
+      where: {
+        refreshTokenHash,
+        revokedAt: null,
+        expiresAt: { gte: new Date() },
+      },
+      data: { revokedAt: new Date() },
+    });
+
+    // If no row was updated, the token was already used or expired
+    if (updated.count !== 1) {
+      return null;
+    }
+
+    // Create replacement session with same user-agent and IP
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + REFRESH_TOKEN_EXPIRY_DAYS);
+
+    await tx.authSession.create({
+      data: {
+        userId: session.user.id,
+        refreshTokenHash: newRefreshTokenHash,
+        userAgent: session.userAgent,
+        ipAddress: session.ipAddress,
+        expiresAt,
+      },
+    });
+
+    return true;
   });
+
+  if (!rotated) {
+    throw new AppError('Invalid or expired refresh token', 401, 'INVALID_REFRESH_TOKEN');
+  }
 
   return {
     accessToken,
