@@ -12,6 +12,14 @@ let notificationQueue;
 let relayTimer;
 let relayRunning = false;
 
+function nowMs() {
+    return Date.now();
+}
+
+function logCycleSummary(summary) {
+    console.log(JSON.stringify({ type: 'relay_cycle', ...summary }));
+}
+
 function getQueue() {
     if (!notificationQueue) {
         notificationQueue = new Queue(NOTIFICATION_QUEUE_NAME, {
@@ -94,26 +102,91 @@ async function publishClaimedEvent(claimed) {
 }
 
 async function relayCycle() {
+    const cycleStart = nowMs();
+
+    const fetchStart = nowMs();
     await reclaimStaleClaims();
     const available = await fetchAvailableEventsRaw();
+    const fetchDurationMs = nowMs() - fetchStart;
+    const candidatesFetched = available.length;
+
     let claimedCount = 0;
+    const claimDurations = [];
+    const bullmqDurations = [];
+    const publishedUpdateDurations = [];
+    let successes = 0;
+    let failures = 0;
 
     for (const event of available) {
         if (claimedCount >= MAX_EVENTS_PER_CYCLE) break;
+
+        const claimStart = nowMs();
         const claimed = await claimEvent(event.id);
+        const claimDurationMs = nowMs() - claimStart;
+        claimDurations.push(claimDurationMs);
+
         if (!claimed) continue;
 
         claimedCount++;
+
         try {
-            await publishClaimedEvent(claimed);
+            const bullmqStart = nowMs();
+            await pushJobToBullMQ({
+                outboxEventId: claimed.id,
+                entity_type: claimed.entity_type,
+                entity_id: claimed.entity_id,
+                event_type: claimed.event_type,
+                payload: claimed.payload
+            });
+            const bullmqDurationMs = nowMs() - bullmqStart;
+            bullmqDurations.push(bullmqDurationMs);
+
+            const publishedStart = nowMs();
+            await prisma.outboxEvent.update({
+                where: { id: claimed.id },
+                data: {
+                    status: 'PUBLISHED',
+                    claimed_at: null,
+                    published_at: new Date()
+                }
+            });
+            const publishedDurationMs = nowMs() - publishedStart;
+            publishedUpdateDurations.push(publishedDurationMs);
+
+            successes++;
         } catch (error) {
             console.error(`Failed to publish outbox event ${claimed.id}:`, error.message);
             await prisma.outboxEvent.update({
                 where: { id: claimed.id },
                 data: { status: 'PENDING', claimed_at: null }
             });
+            failures++;
         }
     }
+
+    const totalCycleDurationMs = nowMs() - cycleStart;
+
+    const avgClaimMs = claimDurations.length ? (claimDurations.reduce((a, b) => a + b, 0) / claimDurations.length) : 0;
+    const maxClaimMs = claimDurations.length ? Math.max(...claimDurations) : 0;
+    const avgBullmqMs = bullmqDurations.length ? (bullmqDurations.reduce((a, b) => a + b, 0) / bullmqDurations.length) : 0;
+    const maxBullmqMs = bullmqDurations.length ? Math.max(...bullmqDurations) : 0;
+    const avgPublishedMs = publishedUpdateDurations.length ? (publishedUpdateDurations.reduce((a, b) => a + b, 0) / publishedUpdateDurations.length) : 0;
+    const maxPublishedMs = publishedUpdateDurations.length ? Math.max(...publishedUpdateDurations) : 0;
+
+    logCycleSummary({
+        fetchDurationMs,
+        candidatesFetched,
+        claimedCount,
+        avgClaimMs: Math.round(avgClaimMs),
+        maxClaimMs,
+        avgBullmqMs: Math.round(avgBullmqMs),
+        maxBullmqMs,
+        avgPublishedMs: Math.round(avgPublishedMs),
+        maxPublishedMs,
+        totalCycleDurationMs,
+        successes,
+        failures
+    });
 }
 
 export async function startRelay() {
