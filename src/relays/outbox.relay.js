@@ -4,6 +4,7 @@ import { Queue } from 'bullmq';
 const LEASE_DURATION_MS = 10 * 60 * 1000;
 const POLL_INTERVAL_MS = 3000;
 const MAX_EVENTS_PER_CYCLE = 10;
+const RELAY_PUBLICATION_CONCURRENCY = 3;
 const NOTIFICATION_QUEUE_NAME = 'notification-queue';
 const MAX_ATTEMPTS = 3;
 const BACKOFF_DELAY_MS = 2000;
@@ -18,6 +19,28 @@ function nowMs() {
 
 function logCycleSummary(summary) {
     console.log(JSON.stringify({ type: 'relay_cycle', ...summary }));
+}
+
+async function runWithConcurrency(tasks, concurrency) {
+    const results = [];
+    const executing = [];
+    for (const task of tasks) {
+        const promise = task().then(result => {
+            results.push({ success: true, value: result });
+            executing.splice(executing.indexOf(promise), 1);
+            return result;
+        }).catch(error => {
+            results.push({ success: false, error });
+            executing.splice(executing.indexOf(promise), 1);
+            throw error;
+        });
+        executing.push(promise);
+        if (executing.length >= concurrency) {
+            await Promise.race(executing);
+        }
+    }
+    await Promise.allSettled(executing);
+    return results;
 }
 
 function getQueue() {
@@ -112,10 +135,7 @@ async function relayCycle() {
 
     let claimedCount = 0;
     const claimDurations = [];
-    const bullmqDurations = [];
-    const publishedUpdateDurations = [];
-    let successes = 0;
-    let failures = 0;
+    const claimedEvents = [];
 
     for (const event of available) {
         if (claimedCount >= MAX_EVENTS_PER_CYCLE) break;
@@ -128,40 +148,56 @@ async function relayCycle() {
         if (!claimed) continue;
 
         claimedCount++;
+        claimedEvents.push(claimed);
+    }
 
-        try {
-            const bullmqStart = nowMs();
-            await pushJobToBullMQ({
-                outboxEventId: claimed.id,
-                entity_type: claimed.entity_type,
-                entity_id: claimed.entity_id,
-                event_type: claimed.event_type,
-                payload: claimed.payload
-            });
-            const bullmqDurationMs = nowMs() - bullmqStart;
-            bullmqDurations.push(bullmqDurationMs);
+    const bullmqDurations = [];
+    const publishedUpdateDurations = [];
+    let successes = 0;
+    let failures = 0;
 
-            const publishedStart = nowMs();
-            await prisma.outboxEvent.update({
-                where: { id: claimed.id },
-                data: {
-                    status: 'PUBLISHED',
-                    claimed_at: null,
-                    published_at: new Date()
-                }
-            });
-            const publishedDurationMs = nowMs() - publishedStart;
-            publishedUpdateDurations.push(publishedDurationMs);
+    async function processClaimedEvent(claimed) {
+        const bullmqStart = nowMs();
+        await pushJobToBullMQ({
+            outboxEventId: claimed.id,
+            entity_type: claimed.entity_type,
+            entity_id: claimed.entity_id,
+            event_type: claimed.event_type,
+            payload: claimed.payload
+        });
+        const bullmqDurationMs = nowMs() - bullmqStart;
+        bullmqDurations.push(bullmqDurationMs);
 
-            successes++;
-        } catch (error) {
-            console.error(`Failed to publish outbox event ${claimed.id}:`, error.message);
-            await prisma.outboxEvent.update({
-                where: { id: claimed.id },
-                data: { status: 'PENDING', claimed_at: null }
-            });
-            failures++;
-        }
+        const publishedStart = nowMs();
+        await prisma.outboxEvent.update({
+            where: { id: claimed.id },
+            data: {
+                status: 'PUBLISHED',
+                claimed_at: null,
+                published_at: new Date()
+            }
+        });
+        const publishedDurationMs = nowMs() - publishedStart;
+        publishedUpdateDurations.push(publishedDurationMs);
+    }
+
+    if (claimedEvents.length > 0) {
+        const tasks = claimedEvents.map(claimed => async () => {
+            try {
+                await processClaimedEvent(claimed);
+                successes++;
+            } catch (error) {
+                console.error(`Failed to publish outbox event ${claimed.id}:`, error.message);
+                await prisma.outboxEvent.update({
+                    where: { id: claimed.id },
+                    data: { status: 'PENDING', claimed_at: null }
+                });
+                failures++;
+                throw error;
+            }
+        });
+
+        await runWithConcurrency(tasks, RELAY_PUBLICATION_CONCURRENCY);
     }
 
     const totalCycleDurationMs = nowMs() - cycleStart;
