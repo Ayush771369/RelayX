@@ -1,251 +1,252 @@
-/**
- * Outbox Relay — Independent continuous process
- *
- * Responsibilities:
- * 1. Poll PostgreSQL for PENDING OutboxEvents
- * 2. Atomically claim events using status + claimed_at lease
- * 3. Push claimed jobs to BullMQ queue
- * 4. On startup, reclaim stale CLAIMED events from previous crashes
- * 5. Run indefinitely in a controlled loop
- *
- * Design notes:
- * - PUBLISHED status is set by the BullMQ worker, NOT the relay
- * - Lease duration controls how long a claim lasts before auto-revocation
- * - Stale claim revocation on startup ensures no events permanently stuck
- * - Relay does NOT wait for worker completion — it's a fire-and-forget handoff
- */
-
 import { prisma } from '../config/prisma.client.js';
 import { Queue } from 'bullmq';
 
-const LEASE_DURATION_MS = 10 * 60 * 1000; // 10 minutes — max processing time + buffer
-const POLL_INTERVAL_MS = 3000; // 3 seconds — balance between latency and CPU
-const MAX_EVENTS_PER_CYCLE = 10; // Rate limit: max events to claim per poll cycle
+const LEASE_DURATION_MS = 10 * 60 * 1000;
+const POLL_INTERVAL_MS = 3000;
+const MAX_EVENTS_PER_CYCLE = 10;
+const RELAY_PUBLICATION_CONCURRENCY = 3;
+const NOTIFICATION_QUEUE_NAME = 'notification-queue';
+const MAX_ATTEMPTS = 3;
+const BACKOFF_DELAY_MS = 2000;
 
-let isShuttingDown = false;
+let notificationQueue;
+let relayTimer;
+let relayRunning = false;
 
-// BullMQ connection — use REDIS_URL from environment
-const notificationQueue = new Queue('notification-queue', {
-    connection: { url: process.env.REDIS_URL }
-});
-
-/**
- * Revoke stale CLAIMED events from a previous relay crash.
- * Called on every relay startup.
- */
-async function reclaimStaleClaims() {
-    const stale = await prisma.outboxEvent.findMany({
-        where: {
-            status: 'CLAIMED',
-            claimed_at: { lt: new Date(Date.now() - LEASE_DURATION_MS) }
-        },
-        take: 100
-    });
-
-    if (stale.length === 0) {
-        console.log('No stale claims to revoke');
-        return;
-    }
-
-    console.log(`Revoking ${stale.length} stale CLAIMED events...`);
-
-    await prisma.outboxEvent.updateMany(
-        {
-            where: {
-                id: { in: stale.map(e => e.id) }
-            },
-            data: {
-                status: 'PENDING',
-                claimed_at: null
-            }
-        }
-    );
-
-    console.log('Stale claims revoked successfully');
+function nowMs() {
+    return Date.now();
 }
 
-/**
- * Fetch available PENDING OutboxEvents, respecting lease locks.
- * Returns events that are eligible for claiming (no active claim or stale claim).
- * Uses SQL NOW() - INTERVAL 'X minutes' directly — no JavaScript Date parameters,
- * avoiding the timestamp without time zone / with time zone type mismatch entirely.
- * This matches the pattern used in notification.worker.js for processing_started_at lease checks.
- */
-async function fetchAvailableEventsRaw() {
-    const intervalMinutes = LEASE_DURATION_MS / 60000; // 10
+function logCycleSummary(summary) {
+    console.log(JSON.stringify({ type: 'relay_cycle', ...summary }));
+}
 
-    const results = await prisma.$queryRawUnsafe(`
-        SELECT * FROM "OutboxEvent"
-        WHERE "status" = 'PENDING'
-          AND ("claimed_at" IS NULL OR "claimed_at" < NOW() - INTERVAL '${intervalMinutes} minutes')
-        ORDER BY "created_at" ASC
-        LIMIT 50
-    `);
-
-    // Return the results array (may be empty)
+async function runWithConcurrency(tasks, concurrency) {
+    const results = [];
+    const executing = [];
+    for (const task of tasks) {
+        const promise = task().then(result => {
+            results.push({ success: true, value: result });
+            executing.splice(executing.indexOf(promise), 1);
+            return result;
+        }).catch(error => {
+            results.push({ success: false, error });
+            executing.splice(executing.indexOf(promise), 1);
+            throw error;
+        });
+        executing.push(promise);
+        if (executing.length >= concurrency) {
+            await Promise.race(executing);
+        }
+    }
+    await Promise.allSettled(executing);
     return results;
 }
 
-/**
- * Attempt to CLAIM an OutboxEvent.
- * Returns the event if successfully claimed, or null if another instance got it.
- * Includes lease check in the WHERE clause to atomically verify the claim is valid.
- * Uses SQL NOW() - INTERVAL 'X minutes' directly — no JavaScript Date parameters,
- * avoiding the timestamp without time zone / with time zone type mismatch entirely.
- * This matches the claim lease pattern used in notification.worker.js.
- */
-async function claimEvent(outboxEventId) {
-    const intervalMinutes = LEASE_DURATION_MS / 60000; // 10
+function getQueue() {
+    if (!notificationQueue) {
+        notificationQueue = new Queue(NOTIFICATION_QUEUE_NAME, {
+            connection: { url: process.env.REDIS_URL }
+        });
+    }
+    return notificationQueue;
+}
 
-    const result = await prisma.$executeRawUnsafe(`
+export async function reclaimStaleClaims() {
+    const staleBefore = new Date(Date.now() - LEASE_DURATION_MS);
+    const stale = await prisma.outboxEvent.updateMany({
+        where: {
+            status: 'CLAIMED',
+            claimed_at: { lt: staleBefore }
+        },
+        data: {
+            status: 'PENDING',
+            claimed_at: null
+        }
+    });
+    if (stale.count > 0) {
+        console.log(`Revoked ${stale.count} stale outbox claims`);
+    }
+    return stale.count;
+}
+
+export async function fetchAvailableEventsRaw() {
+    return prisma.$queryRaw`
+        SELECT * FROM "OutboxEvent"
+        WHERE "status"::text = 'PENDING'
+        ORDER BY "created_at" ASC
+        LIMIT 50
+    `;
+}
+
+export async function claimEvent(outboxEventId) {
+    const staleBefore = new Date(Date.now() - LEASE_DURATION_MS);
+    const claimed = await prisma.$queryRaw`
         UPDATE "OutboxEvent"
         SET "status" = 'CLAIMED', "claimed_at" = NOW()
         WHERE "id" = ${outboxEventId}
-          AND "status" = 'PENDING'
-          AND ("claimed_at" IS NULL OR "claimed_at" < NOW() - INTERVAL '${intervalMinutes} minutes')
+          AND "status"::text = 'PENDING'
+          AND ("claimed_at" IS NULL OR "claimed_at" < ${staleBefore})
         RETURNING *
-    `);
-
-    // RETURNING * may return an empty array if no rows updated
-    if (!result || result.length === 0) {
-        return null; // Another relay/instance claimed it first, or lease is still active
-    }
-
-    return result[0];
+    `;
+    return claimed[0] ?? null;
 }
 
-/**
- * Push a job to BullMQ queue for the given outbox event.
- */
-async function pushJobToBullMQ({ outboxEventId, entity_type, entity_id, event_type, payload }) {
-    await notificationQueue.add('process-notification', {
+export async function pushJobToBullMQ({ outboxEventId, entity_type, entity_id, event_type, payload }) {
+    await getQueue().add('process-notification', {
         outboxEventId,
         entity_type,
         entity_id,
         event_type,
         payload
+    }, {
+        jobId: outboxEventId,
+        attempts: MAX_ATTEMPTS,
+        backoff: { type: 'exponential', delay: BACKOFF_DELAY_MS }
     });
 }
 
-/**
- * Main relay loop — runs continuously.
- */
-async function startRelay() {
-    console.log('Outbox Relay starting...');
-
-    // 1. On startup, reclaim any stale claims from previous crashes
-    await reclaimStaleClaims();
-
-    console.log('Outbox Relay running. Polling every', POLL_INTERVAL_MS / 1000, 'seconds');
-
-    let cycleCount = 0;
-
-while (true) {
-        try {
-            // 2. Fetch available PENDING events (respecting lease)
-            // Using raw query for precise lease logic
-            const available = await fetchAvailableEventsRaw();
-
-            if (available.length === 0) {
-                // No events to process — sleep before next poll
-                await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
-                cycleCount = 0; // reset cycle counter when no events found
-                continue;
-            }
-
-            cycleCount++;
-
-            // 3. Periodic stale claim reclamation every 30 cycles (~90 seconds)
-            if (cycleCount % 30 === 0) {
-                console.log('Performing periodic stale claim reclamation...');
-                await reclaimStaleClaims();
-            }
-
-            // 3. Attempt to claim events (rate-limited)
-            let eventsClaimedThisCycle = 0;
-
-            for (const event of available) {
-                // Rate limit: only claim MAX_EVENTS_PER_CYCLE events per poll
-                if (eventsClaimedThisCycle >= MAX_EVENTS_PER_CYCLE) {
-                    console.log(`Rate limit reached: ${MAX_EVENTS_PER_CYCLE} events claimed this cycle, skipping remaining`);
-                    break;
-                }
-
-                // Attempt to claim — atomic check via WHERE status='PENDING'
-                // Lease check included in claimEvent() SQL
-                const claimed = await claimEvent(event.id);
-
-                if (!claimed) {
-                    // Another instance claimed this event already — skip
-                    continue;
-                }
-
-                eventsClaimedThisCycle++;
-
-                // 4. Push to BullMQ queue
-                try {
-                    await pushJobToBullMQ({
-                        outboxEventId: claimed.id,
-                        entity_type: claimed.entity_type,
-                        entity_id: claimed.entity_id,
-                        event_type: claimed.event_type,
-                        payload: claimed.payload
-                    });
-
-                    // 5. Do NOT wait for worker completion — relay's job is to hand off
-                    // The event stays CLAIMED; the worker will process it and set PUBLISHED
-                    // If the worker crashes, the lease will expire and this relay
-                    // (or another) will reclaim the event on the next cycle.
-
-                } catch (pushError) {
-                    console.error(`Failed to push job for outbox event ${claimed.id}:`, pushError.message);
-
-                    // Optionally: reset status back to PENDING so it can be retried
-                    await prisma.outboxEvent.update({
-                        where: { id: claimed.id },
-                        data: { status: 'PENDING', claimed_at: null }
-                    });
-                }
-            }
-
-            // Reset cycle counter after processing a batch
-            cycleCount = 0;
-
-        } catch (error) {
-            console.error('Relay loop error:', error.message);
-            // Don't crash the entire relay; sleep and retry
-            cycleCount = 0;
+async function publishClaimedEvent(claimed) {
+    await pushJobToBullMQ({
+        outboxEventId: claimed.id,
+        entity_type: claimed.entity_type,
+        entity_id: claimed.entity_id,
+        event_type: claimed.event_type,
+        payload: claimed.payload
+    });
+    await prisma.outboxEvent.update({
+        where: { id: claimed.id },
+        data: {
+            status: 'PUBLISHED',
+            claimed_at: null,
+            published_at: new Date()
         }
-
-        // Sleep before next poll cycle
-        await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
-    }
+    });
 }
 
-// Start the relay process
-const shutdown = async () => {
-    console.log('Shutting down Outbox Relay...');
-    try {
-        await notificationQueue.close();
-        console.log('BullMQ queue connection closed');
-    } catch (err) {
-        console.error('Error closing BullMQ queue:', err.message);
+async function relayCycle() {
+    const cycleStart = nowMs();
+
+    const fetchStart = nowMs();
+    await reclaimStaleClaims();
+    const available = await fetchAvailableEventsRaw();
+    const fetchDurationMs = nowMs() - fetchStart;
+    const candidatesFetched = available.length;
+
+    let claimedCount = 0;
+    const claimDurations = [];
+    const claimedEvents = [];
+
+    for (const event of available) {
+        if (claimedCount >= MAX_EVENTS_PER_CYCLE) break;
+
+        const claimStart = nowMs();
+        const claimed = await claimEvent(event.id);
+        const claimDurationMs = nowMs() - claimStart;
+        claimDurations.push(claimDurationMs);
+
+        if (!claimed) continue;
+
+        claimedCount++;
+        claimedEvents.push(claimed);
     }
-    isShuttingDown = true;
-    process.exit(0);
-};
 
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+    const bullmqDurations = [];
+    const publishedUpdateDurations = [];
+    let successes = 0;
+    let failures = 0;
 
-isShuttingDown = false;
+    async function processClaimedEvent(claimed) {
+        const bullmqStart = nowMs();
+        await pushJobToBullMQ({
+            outboxEventId: claimed.id,
+            entity_type: claimed.entity_type,
+            entity_id: claimed.entity_id,
+            event_type: claimed.event_type,
+            payload: claimed.payload
+        });
+        const bullmqDurationMs = nowMs() - bullmqStart;
+        bullmqDurations.push(bullmqDurationMs);
 
-startRelay().then(() => {
-    // If startRelay throws (e.g., DB connection error), process exits
-    // This is expected — the process manager (systemd, PM2, etc.) will restart it
-}).catch(startError => {
-    console.error('Fatal error starting Outbox Relay:', startError.message);
-    shutdown().then(() => process.exit(1));
-});
+        const publishedStart = nowMs();
+        await prisma.outboxEvent.update({
+            where: { id: claimed.id },
+            data: {
+                status: 'PUBLISHED',
+                claimed_at: null,
+                published_at: new Date()
+            }
+        });
+        const publishedDurationMs = nowMs() - publishedStart;
+        publishedUpdateDurations.push(publishedDurationMs);
+    }
 
-export{ startRelay, reclaimStaleClaims, fetchAvailableEventsRaw, claimEvent, pushJobToBullMQ };
+    if (claimedEvents.length > 0) {
+        const tasks = claimedEvents.map(claimed => async () => {
+            try {
+                await processClaimedEvent(claimed);
+                successes++;
+            } catch (error) {
+                console.error(`Failed to publish outbox event ${claimed.id}:`, error.message);
+                await prisma.outboxEvent.update({
+                    where: { id: claimed.id },
+                    data: { status: 'PENDING', claimed_at: null }
+                });
+                failures++;
+                throw error;
+            }
+        });
+
+        await runWithConcurrency(tasks, RELAY_PUBLICATION_CONCURRENCY);
+    }
+
+    const totalCycleDurationMs = nowMs() - cycleStart;
+
+    const avgClaimMs = claimDurations.length ? (claimDurations.reduce((a, b) => a + b, 0) / claimDurations.length) : 0;
+    const maxClaimMs = claimDurations.length ? Math.max(...claimDurations) : 0;
+    const avgBullmqMs = bullmqDurations.length ? (bullmqDurations.reduce((a, b) => a + b, 0) / bullmqDurations.length) : 0;
+    const maxBullmqMs = bullmqDurations.length ? Math.max(...bullmqDurations) : 0;
+    const avgPublishedMs = publishedUpdateDurations.length ? (publishedUpdateDurations.reduce((a, b) => a + b, 0) / publishedUpdateDurations.length) : 0;
+    const maxPublishedMs = publishedUpdateDurations.length ? Math.max(...publishedUpdateDurations) : 0;
+
+    logCycleSummary({
+        fetchDurationMs,
+        candidatesFetched,
+        claimedCount,
+        avgClaimMs: Math.round(avgClaimMs),
+        maxClaimMs,
+        avgBullmqMs: Math.round(avgBullmqMs),
+        maxBullmqMs,
+        avgPublishedMs: Math.round(avgPublishedMs),
+        maxPublishedMs,
+        totalCycleDurationMs,
+        successes,
+        failures
+    });
+}
+
+export async function startRelay() {
+    if (relayRunning) return;
+    relayRunning = true;
+    console.log('Outbox relay started');
+
+    const run = async () => {
+        if (!relayRunning) return;
+        try {
+            await relayCycle();
+        } catch (error) {
+            console.error('Outbox relay cycle failed:', error.message);
+        }
+        relayTimer = setTimeout(run, POLL_INTERVAL_MS);
+    };
+
+    await reclaimStaleClaims();
+    relayTimer = setTimeout(run, 0);
+}
+
+export async function stopRelay() {
+    relayRunning = false;
+    if (relayTimer) clearTimeout(relayTimer);
+    if (notificationQueue) await notificationQueue.close();
+    notificationQueue = undefined;
+}

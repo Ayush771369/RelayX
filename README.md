@@ -533,7 +533,17 @@ Core table storing all notifications.
 | id | UUID | Primary key |
 | projectId | UUID | Foreign key to projects |
 | type | Enum | email, webhook, push, sms |
-| status | Enum | PENDING, PROCESSING, SENT, FAILED |
+| status | Enum | PENDING, PROCESSING, SENT, FAILED, DELIVERY_UNKNOWN |
+
+Notification lifecycle status meanings:
+
+- `PENDING`: accepted and awaiting dispatch.
+- `PROCESSING`: provider processing is in progress.
+- `SENT`: a provider reported definitive success and PostgreSQL persisted SENT.
+- `FAILED`: provider delivery definitively failed and retries were exhausted.
+- `DELIVERY_UNKNOWN`: provider outcome could not be resolved safely (or provider-success persistence could not be reconciled); do not blindly resend.
+
+Provider outcomes are tracked separately and provider request identity is used as a stable notification key where supported.
 | recipient | String | Destination address |
 | payload | JSON | Notification content |
 | priority | Enum | high, normal, low |

@@ -1,4 +1,4 @@
-import { redisClient } from '../config/redis.js';
+import { ensureRedisConnected, redisClient } from '../config/redis.js';
 
 // Middleware to limit repeated requests to public APIs and/or endpoints
 const rateLimiterMiddleware = async (req, res, next) => {
@@ -6,7 +6,8 @@ const rateLimiterMiddleware = async (req, res, next) => {
         if(!req.project) {
             return next();
         }
-        const projectId = req.project.id;
+        await ensureRedisConnected();
+        const projectId = req.project.Id;
         const perMinuteLimit = req.project.rateLimit; // in seconds
         const dailyLimit = req.project.dailyQuota // number of requests allowed per day
         // Create unique keys for rate limiting
