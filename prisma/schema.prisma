@@ -17,7 +17,7 @@ model User {
   Id            String         @id @default(uuid())
   email         String         @unique
   name          String
-  passwordHash  String
+  passwordHash  String?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   projects      Project[]
@@ -126,9 +126,9 @@ enum ProjectStatus {
 
 enum NotificationStatus {
   PENDING
-  PROCESSING
   SENT
   FAILED
+  PROCESSING
   DELIVERY_UNKNOWN
 }
 
@@ -148,7 +148,7 @@ enum NotificationType {
 
 enum OutboxStatus {
   PENDING
-  CLAIMED
   PUBLISHED
   FAILED
+  CLAIMED
 }
