@@ -86,7 +86,7 @@ export async function createAuthSession({ userId, refreshTokenHash, userAgent, i
       userId,
       refreshTokenHash,
       userAgent,
-      ip,
+      ipAddress: ip,
       expiresAt,
     },
   });
@@ -98,7 +98,7 @@ export async function createAuthSession({ userId, refreshTokenHash, userAgent, i
  * @returns {Promise<Object|null>} Auth session with user or null
  */
 export async function findValidSession(refreshTokenHash) {
-  const session = await prisma.authSession.findUnique({
+  const session = await prisma.authSession.findFirst({
     where: { refreshTokenHash },
     include: { user: true },
   });

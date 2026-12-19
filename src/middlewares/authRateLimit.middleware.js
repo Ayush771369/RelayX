@@ -17,6 +17,10 @@ const LIMITS = {
 };
 
 const WINDOW_SECONDS = parseInt(process.env.AUTH_RATE_LIMIT_WINDOW || '60', 10); // 1 minute default
+const IS_DEVELOPMENT = process.env.NODE_ENV !== 'production';
+
+// In-memory store for development fallback
+const memoryStore = new Map();
 
 /**
  * Hash a string for safe use in Redis keys (prevents injection, hides PII)
@@ -45,6 +49,29 @@ async function incrementWithExpiry(key, windowSeconds) {
     return count
   `;
   return redisClient.eval(script, { keys: [key], arguments: [String(windowSeconds)] });
+}
+
+/**
+ * In-memory increment with expiry for development fallback.
+ * @param {string} key
+ * @param {number} windowSeconds
+ * @returns {Promise<number>}
+ */
+async function incrementWithExpiryMemory(key, windowSeconds) {
+  const now = Date.now();
+  const entry = memoryStore.get(key);
+
+  if (entry && entry.expiresAt > now) {
+    entry.count++;
+    return entry.count;
+  }
+
+  // New or expired entry
+  memoryStore.set(key, {
+    count: 1,
+    expiresAt: now + windowSeconds * 1000,
+  });
+  return 1;
 }
 
 /**
@@ -112,8 +139,65 @@ export function authRateLimit(type) {
 
       next();
     } catch (error) {
-      // Fail closed: if Redis is unavailable, block the request
-      // Do not expose internal error details
+      // In development, fail open with in-memory fallback
+      if (IS_DEVELOPMENT) {
+        try {
+          const ip = req.ip || req.socket.remoteAddress || 'unknown';
+          const ipHash = hashForKey(ip);
+
+          if (type === 'register') {
+            const key = `auth:register:ip:${ipHash}`;
+            const count = await incrementWithExpiryMemory(key, WINDOW_SECONDS);
+            if (count > LIMITS.register.ip) {
+              return res.status(429).json({
+                success: false,
+                message: 'Too many registration attempts from this IP. Please try again later.',
+                code: 'RATE_LIMIT_EXCEEDED',
+              });
+            }
+          } else if (type === 'login') {
+            const email = req.body?.email;
+            const emailHash = email ? hashForKey(email.trim().toLowerCase()) : 'unknown';
+
+            const ipKey = `auth:login:ip:${ipHash}`;
+            const ipCount = await incrementWithExpiryMemory(ipKey, WINDOW_SECONDS);
+            if (ipCount > LIMITS.login.ip) {
+              return res.status(429).json({
+                success: false,
+                message: 'Too many login attempts from this IP. Please try again later.',
+                code: 'RATE_LIMIT_EXCEEDED',
+              });
+            }
+
+            const emailKey = `auth:login:email:${emailHash}`;
+            const emailCount = await incrementWithExpiryMemory(emailKey, WINDOW_SECONDS);
+            if (emailCount > LIMITS.login.email) {
+              return res.status(429).json({
+                success: false,
+                message: 'Too many login attempts for this account. Please try again later.',
+                code: 'RATE_LIMIT_EXCEEDED',
+              });
+            }
+          } else if (type === 'refresh') {
+            const key = `auth:refresh:ip:${ipHash}`;
+            const count = await incrementWithExpiryMemory(key, WINDOW_SECONDS);
+            if (count > LIMITS.refresh.ip) {
+              return res.status(429).json({
+                success: false,
+                message: 'Too many token refresh attempts from this IP. Please try again later.',
+                code: 'RATE_LIMIT_EXCEEDED',
+              });
+            }
+          }
+
+          return next();
+        } catch (memoryError) {
+          // Even memory fallback failed, allow request in development
+          return next();
+        }
+      }
+
+      // Production: fail closed
       return res.status(503).json({
         success: false,
         message: 'Authentication service temporarily unavailable. Please try again later.',

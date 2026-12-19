@@ -14,7 +14,7 @@ datasource db {
 }
 
 model User {
-  Id            String         @id @default(uuid())
+  id            String         @id @default(uuid()) @map("Id")
   email         String         @unique
   name          String
   passwordHash  String?
@@ -28,7 +28,7 @@ model User {
 model AuthSession {
   id              String   @id @default(uuid())
   userId          String
-  user            User     @relation(fields: [userId], references: [Id], onDelete: Cascade)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   refreshTokenHash String
   userAgent       String?
   ipAddress       String?
@@ -48,7 +48,7 @@ model Project {
   updatedAt     DateTime       @updatedAt
   apiKeys       APIKey[]
   userId        String
-  user          User           @relation(fields: [userId], references: [Id])
+  user          User           @relation(fields: [userId], references: [id])
   status        ProjectStatus  @default(ACTIVE)
   rateLimit     Int            @default(1000)
   dailyQuota    Int            @default(10000)
