@@ -1,5 +1,5 @@
 // controller logic for managing API keys
-import { createApiKey } from '../services/apikey.service.js';
+import { createApiKey, rotateApiKey } from '../services/apikey.service.js';
 import { prisma } from '../config/prisma.client.js';
 import { AppError } from '../utils/appError.js';
 
@@ -146,4 +146,43 @@ const revokeApiKeyController = async (req, res, next) => {
     }
 };
 
-export { generateApiKey, listApiKeysController, revokeApiKeyController };
+const rotateApiKeyController = async (req, res, next) => {
+    try {
+        const { projectId, apiKeyId } = req.params;
+        const userId = req.user.userId;
+
+        // Verify project ownership
+        const project = await prisma.project.findFirst({
+            where: { Id: projectId, userId },
+            select: { Id: true },
+        });
+
+        if (!project) {
+            throw new AppError('Project not found', 404, 'PROJECT_NOT_FOUND');
+        }
+
+        // Perform atomic rotation via service
+        let newApiKey;
+        try {
+            newApiKey = await rotateApiKey(projectId, apiKeyId);
+        } catch (serviceError) {
+            if (serviceError.message === 'API_KEY_NOT_FOUND') {
+                throw new AppError('API key not found', 404, 'API_KEY_NOT_FOUND');
+            }
+            if (serviceError.message === 'KEY_NOT_ACTIVE') {
+                throw new AppError('Cannot rotate non-active key', 409, 'KEY_NOT_ACTIVE');
+            }
+            throw serviceError;
+        }
+
+        res.status(200).json({
+            success: true,
+            data: { apiKey: newApiKey },
+            message: 'API key rotated successfully. Save this key now — you will not see it again.',
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export { generateApiKey, listApiKeysController, revokeApiKeyController, rotateApiKeyController };
