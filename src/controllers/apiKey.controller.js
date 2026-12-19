@@ -80,4 +80,70 @@ const listApiKeysController = async (req, res, next) => {
     }
 };
 
-export { generateApiKey, listApiKeysController };
+const revokeApiKeyController = async (req, res, next) => {
+    try {
+        const { projectId, apiKeyId } = req.params;
+        const userId = req.user.userId;
+
+        // Verify project ownership
+        const project = await prisma.project.findFirst({
+            where: { Id: projectId, userId },
+            select: { Id: true },
+        });
+
+        if (!project) {
+            throw new AppError('Project not found', 404, 'PROJECT_NOT_FOUND');
+        }
+
+        // Find API key belonging to this project
+        const apiKey = await prisma.aPIKey.findFirst({
+            where: { Id: apiKeyId, projectId },
+            select: { Id: true, status: true, key: true, createdAt: true, updatedAt: true },
+        });
+
+        if (!apiKey) {
+            throw new AppError('API key not found', 404, 'API_KEY_NOT_FOUND');
+        }
+
+        // If already revoked, return success (idempotent)
+        if (apiKey.status === 'REVOKED') {
+            const safeApiKey = {
+                Id: apiKey.Id,
+                keyPrefix: apiKey.key ? `${apiKey.key.substring(0, 8)}...` : 'sk_live_...',
+                status: 'REVOKED',
+                createdAt: apiKey.createdAt,
+                updatedAt: apiKey.updatedAt,
+            };
+            return res.status(200).json({
+                success: true,
+                data: safeApiKey,
+                message: 'API key already revoked',
+            });
+        }
+
+        // Revoke the API key
+        const revokedKey = await prisma.aPIKey.update({
+            where: { Id: apiKeyId },
+            data: { status: 'REVOKED' },
+            select: { Id: true, key: true, status: true, createdAt: true, updatedAt: true },
+        });
+
+        const safeApiKey = {
+            Id: revokedKey.Id,
+            keyPrefix: revokedKey.key ? `${revokedKey.key.substring(0, 8)}...` : 'sk_live_...',
+            status: revokedKey.status,
+            createdAt: revokedKey.createdAt,
+            updatedAt: revokedKey.updatedAt,
+        };
+
+        res.status(200).json({
+            success: true,
+            data: safeApiKey,
+            message: 'API key revoked successfully',
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export { generateApiKey, listApiKeysController, revokeApiKeyController };
