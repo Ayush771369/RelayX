@@ -32,4 +32,52 @@ const generateApiKey = async (req, res, next) => {
     }
 };
 
-export { generateApiKey };
+const listApiKeysController = async (req, res, next) => {
+    try {
+        const { projectId } = req.params;
+        const userId = req.user.userId;
+
+        // Verify project ownership (same pattern as other controllers)
+        const project = await prisma.project.findFirst({
+            where: { Id: projectId, userId },
+            select: { Id: true },
+        });
+
+        if (!project) {
+            throw new AppError('Project not found', 404, 'PROJECT_NOT_FOUND');
+        }
+
+        // Fetch API keys for project (includes key to compute prefix, excludes keyHash)
+        const apiKeys = await prisma.aPIKey.findMany({
+            where: { projectId },
+            select: {
+                Id: true,
+                key: true,
+                status: true,
+                createdAt: true,
+                updatedAt: true,
+                // NEVER include: keyHash
+            },
+            orderBy: { createdAt: 'desc' },
+        });
+
+        // Transform to safe response (never return key or keyHash)
+        const safeApiKeys = apiKeys.map(key => ({
+            Id: key.Id,
+            keyPrefix: key.key ? `${key.key.substring(0, 8)}...` : 'sk_live_...',
+            status: key.status,
+            createdAt: key.createdAt,
+            updatedAt: key.updatedAt,
+        }));
+
+        res.status(200).json({
+            success: true,
+            data: safeApiKeys,
+            message: 'API keys retrieved successfully',
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export { generateApiKey, listApiKeysController };
