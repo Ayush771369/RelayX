@@ -14,13 +14,31 @@ datasource db {
 }
 
 model User {
-  Id        String     @id @default(uuid())
-  email     String     @unique
-  name      String
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
-  projects  Project[]
-  status    UserStatus @default(ACTIVE)
+  id            String         @id @default(uuid()) @map("Id")
+  email         String         @unique
+  name          String
+  passwordHash  String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  projects      Project[]
+  authSessions  AuthSession[]
+  status        UserStatus     @default(ACTIVE)
+}
+
+model AuthSession {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String
+  userAgent       String?
+  ipAddress       String?
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+  revokedAt       DateTime?
+
+  @@index([userId])
+  @@index([refreshTokenHash])
+  @@index([expiresAt])
 }
 
 model Project {
@@ -30,7 +48,7 @@ model Project {
   updatedAt     DateTime       @updatedAt
   apiKeys       APIKey[]
   userId        String
-  user          User           @relation(fields: [userId], references: [Id])
+  user          User           @relation(fields: [userId], references: [id])
   status        ProjectStatus  @default(ACTIVE)
   rateLimit     Int            @default(1000)
   dailyQuota    Int            @default(10000)
@@ -42,6 +60,7 @@ model Project {
 model APIKey {
   Id        String       @id @default(uuid())
   key       String       @unique
+  keyHash   String?      @unique
   projectId String
   project   Project      @relation(fields: [projectId], references: [Id])
   createdAt DateTime     @default(now())
@@ -108,9 +127,9 @@ enum ProjectStatus {
 
 enum NotificationStatus {
   PENDING
-  PROCESSING
   SENT
   FAILED
+  PROCESSING
   DELIVERY_UNKNOWN
 }
 
@@ -130,7 +149,7 @@ enum NotificationType {
 
 enum OutboxStatus {
   PENDING
-  CLAIMED
   PUBLISHED
   FAILED
+  CLAIMED
 }

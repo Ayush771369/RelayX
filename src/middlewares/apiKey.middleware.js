@@ -1,5 +1,10 @@
-
+import crypto from 'crypto';
 import { prisma } from '../config/prisma.client.js';
+
+// Function to hash an API key using SHA-256 (must match hashApiKey in apikey.service.js)
+const hashApiKey = (apiKey) => {
+    return crypto.createHash('sha256').update(apiKey).digest('hex');
+};
 
 const apiKeyMiddleware = async (req, res, next) => {
     try {
@@ -8,15 +13,18 @@ const apiKeyMiddleware = async (req, res, next) => {
         if (!apiKey) {
             return res.status(401).json({message: 'API key missing'});
         }
+
+        const keyHash = hashApiKey(apiKey);
+
         const apiKeyRecord = await prisma.aPIKey.findUnique({
-        where: {
-            key: apiKey,
-        },
-        include: {
-            project: true
-        }
-    });
-        if (!apiKeyRecord) { 
+            where: {
+                keyHash,
+            },
+            include: {
+                project: true
+            }
+        });
+        if (!apiKeyRecord) {
             return res.status(403).json({message: 'Invalid API key'});
         }
         if(apiKeyRecord.status !== 'ACTIVE') {
