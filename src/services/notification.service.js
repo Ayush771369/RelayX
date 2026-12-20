@@ -2,6 +2,8 @@ import { prisma } from '../config/prisma.client.js';
 import { OutboxStatus, NotificationStatus, NotificationType } from '@prisma/client';
 import { AppError } from '../utils/appError.js';
 
+const SUPPORTED_TYPES = Object.values(NotificationType);
+
 const SAFE_FIELDS = {
   id: true,
   type: true,
@@ -86,37 +88,45 @@ const listNotifications = async (
   return { data, nextCursor, hasMore };
 };
 
-const createNotification = async (project, data) => {
+const createNotification = async (project, data, tx = prisma) => {
     const {type, payload} = data;
     if (!type || !payload) {
-        throw new Error('Invalid notification data');
+        throw new AppError('Missing notification type or payload', 400, 'MISSING_NOTIFICATION_DATA');
+    }
+
+    if (!SUPPORTED_TYPES.includes(type)) {
+        throw new AppError(
+            `Unsupported notification type '${type}'. Supported: ${SUPPORTED_TYPES.join(', ')}`,
+            400,
+            'UNSUPPORTED_NOTIFICATION_TYPE'
+        );
     }
 
     if (type === 'EMAIL') {
-        if(!payload.to || !payload.subject || !payload.body) {
-            throw new Error('Invalid email notification payload');
+        if (!payload.to || !payload.subject || !payload.body) {
+            throw new AppError('Invalid email notification payload', 400, 'INVALID_EMAIL_NOTIFICATION_PAYLOAD');
         }
     }
     if (type === 'SMS') {
-        if(!payload.to || !payload.message) {
-            throw new Error('Invalid SMS notification payload');
+        if (!payload.to || !payload.message) {
+            throw new AppError('Invalid SMS notification payload', 400, 'INVALID_SMS_NOTIFICATION_PAYLOAD');
         }
     }
     if (type === 'PUSH') {
-        if(!payload.deviceId || !payload.message) {
-            throw new Error('Invalid push notification payload');
+        if (!payload.deviceId || !payload.message) {
+            throw new AppError('Invalid push notification payload', 400, 'INVALID_PUSH_NOTIFICATION_PAYLOAD');
         }
     }
-    if(type === "WEBHOOK") {
-        if(!payload.url || !payload.event || !payload.data) {
-            throw new Error('Invalid webhook notification payload');
+    if (type === 'WEBHOOK') {
+        if (!payload.url || !payload.event || !payload.data) {
+            throw new AppError('Invalid webhook notification payload', 400, 'INVALID_WEBHOOK_NOTIFICATION_PAYLOAD');
         }
     }
 
     // Atomic transaction: create Notification + OutboxEvent together
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await tx.$transaction(async (txClient) => {
         // 1. Create Notification record
-        const notification = await tx.notification.create({
+        const notification = await txClient.notification.create({
             data: {
                 projectId: project.Id,
                 type,
@@ -126,7 +136,7 @@ const createNotification = async (project, data) => {
         });
 
         // 2. Create OutboxEvent linked to the notification
-        const outboxEvent = await tx.outboxEvent.create({
+        const outboxEvent = await txClient.outboxEvent.create({
             data: {
                 entity_type: 'notification',
                 entity_id: notification.id,
