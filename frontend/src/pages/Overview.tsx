@@ -1,6 +1,7 @@
 import { Card, CardTitle, CardDescription, CardContent } from '@/components/Card';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/motion';
+import { cn } from '@/lib/utils';
 import { Mail, Activity, Settings, TrendingUp } from 'lucide-react';
 
 const CHANNELS = [
@@ -36,7 +37,9 @@ export default function Overview() {
             key={channel.key}
             padding="none"
             hoverable
-            className={index === 0 ? 'bg-accent-bg' : ''}
+            className={cn(
+              index === 0 ? 'bg-accent-bg border-l-4 border-accent' : ''
+            )}
           >
             <div className="p-4">
               <div className="flex items-center justify-between mb-2">

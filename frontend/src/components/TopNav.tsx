@@ -17,16 +17,6 @@ const NAV_ITEMS = [
 export function TopNav({ onMenuClick }: TopNavProps) {
   const location = useLocation();
 
-  const pageTitles: Record<string, string> = {
-    '/': 'Overview',
-    '/notifications': 'Notifications',
-    '/projects': 'Projects',
-    '/api-playground': 'API Playground',
-    '/settings': 'Settings',
-  };
-
-  const title = pageTitles[location.pathname] || 'Overview';
-
   return (
     <header className="sticky top-0 z-20 h-top-nav border-b border-border bg-card/95 backdrop-blur supports-[backdrop-blur]:bg-card/80">
       <div className="flex items-center justify-between h-full px-6">
@@ -60,14 +50,6 @@ export function TopNav({ onMenuClick }: TopNavProps) {
               );
             })}
           </nav>
-
-          <Link
-            to="/"
-            className="text-sm font-semibold text-foreground"
-            onClick={() => {}}
-          >
-            {title}
-          </Link>
         </div>
 
         <div className="flex items-center gap-4">
