@@ -1,6 +1,33 @@
 import { prisma } from '../config/prisma.client.js';
 import { OutboxStatus } from '@prisma/client';
+import { AppError } from '../utils/appError.js';
 
+
+const getNotificationById = async (notificationId, projectId) => {
+    const notification = await prisma.notification.findFirst({
+        where: {
+            id: notificationId,
+            projectId,
+        },
+        select: {
+            id: true,
+            type: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            payload: true,
+            provider: true,
+            provider_outcome: true,
+            provider_outcome_at: true,
+        },
+    });
+
+    if (!notification) {
+        throw new AppError('Notification not found', 404, 'NOTIFICATION_NOT_FOUND');
+    }
+
+    return notification;
+};
 
 const createNotification = async (project, data) => {
     const {type, payload} = data;
@@ -64,4 +91,5 @@ const createNotification = async (project, data) => {
 
 export {
     createNotification,
+    getNotificationById,
 };
