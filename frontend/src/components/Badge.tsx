@@ -9,8 +9,11 @@ type BadgeVariant =
   | 'warning'
   | 'destructive';
 
+type BadgeSize = 'sm' | 'md';
+
 interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
+  size?: BadgeSize;
 }
 
 const badgeVariants: Record<BadgeVariant, string> = {
@@ -22,12 +25,18 @@ const badgeVariants: Record<BadgeVariant, string> = {
   destructive: 'bg-red-50 text-red-700 border border-red-100',
 };
 
+const badgeSizes: Record<BadgeSize, string> = {
+  sm: 'px-2 py-0.5 text-[10px]',
+  md: 'px-2.5 py-0.5 text-xs',
+};
+
 export const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
-  ({ className, variant = 'default', children, ...props }, ref) => (
+  ({ className, variant = 'default', size = 'md', children, ...props }, ref) => (
     <span
       ref={ref}
       className={cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+        'inline-flex items-center rounded-full border font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+        badgeSizes[size],
         badgeVariants[variant],
         className
       )}

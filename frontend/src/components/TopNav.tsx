@@ -19,7 +19,7 @@ export function TopNav({ onMenuClick }: TopNavProps) {
   const title = pageTitles[location.pathname] || 'Overview';
 
   return (
-    <header className="fixed top-0 left-0 right-0 h-top-nav z-10 border-b border-border bg-card/95 backdrop-blur supports-[backdrop-blur]:bg-card/80">
+    <header className="sticky top-0 z-10 h-top-nav border-b border-border bg-card/95 backdrop-blur supports-[backdrop-blur]:bg-card/80">
       <div className="flex items-center justify-between h-full px-6">
         <div className="flex items-center gap-4">
           {onMenuClick && (

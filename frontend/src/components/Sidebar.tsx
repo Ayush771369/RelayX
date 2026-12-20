@@ -37,7 +37,7 @@ export function Sidebar({ isCollapsed = false, onToggle }: SidebarProps) {
   return (
     <aside
       className={cn(
-        'fixed inset-y-0 left-0 z-20 flex flex-col border-r border-border bg-card',
+        'inset-y-0 left-0 z-20 flex flex-col border-r border-border bg-card',
         isCollapsed ? 'w-16' : 'w-sidebar'
       )}
     >
@@ -85,18 +85,14 @@ export function Sidebar({ isCollapsed = false, onToggle }: SidebarProps) {
       </nav>
 
       <div className="p-3 border-t border-border">
-        <button
+        <Link
+          to="/api-playground"
           onClick={() => navigate('/api-playground')}
-          className={cn(
-            'flex items-center gap-3 w-full rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
-            isActive('/api-playground')
-              ? 'bg-accent-bg text-accent border-r-2 border-accent'
-              : 'text-muted hover:text-foreground hover:bg-muted-bg'
-          )}
+          className="flex items-center gap-3 w-full rounded-md px-3 py-2.5 text-sm font-medium transition-colors text-accent hover:bg-accent-bg"
         >
           <Code2 className="h-5 w-5" />
           {!isCollapsed && 'API Playground'}
-        </button>
+        </Link>
       </div>
     </aside>
   );
