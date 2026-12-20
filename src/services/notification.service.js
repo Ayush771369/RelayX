@@ -1,6 +1,18 @@
 import { prisma } from '../config/prisma.client.js';
-import { OutboxStatus } from '@prisma/client';
+import { OutboxStatus, NotificationStatus, NotificationType } from '@prisma/client';
 import { AppError } from '../utils/appError.js';
+
+const SAFE_FIELDS = {
+  id: true,
+  type: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+  payload: true,
+  provider: true,
+  provider_outcome: true,
+  provider_outcome_at: true,
+};
 
 
 const getNotificationById = async (notificationId, projectId) => {
@@ -27,6 +39,51 @@ const getNotificationById = async (notificationId, projectId) => {
     }
 
     return notification;
+};
+
+const listNotifications = async (
+  projectId,
+  { limit, cursor, status, type } = {},
+  tx = prisma
+) => {
+  // Validate cursor belongs to the same project and matches active filters.
+  if (cursor) {
+    const cursorNotification = await tx.notification.findFirst({
+      where: {
+        id: cursor,
+        projectId,
+        ...(status ? { status } : {}),
+        ...(type ? { type } : {}),
+      },
+      select: { id: true },
+    });
+
+    if (!cursorNotification) {
+      throw new AppError(
+        'Invalid cursor: notification not found for this project and filters',
+        400,
+        'INVALID_CURSOR'
+      );
+    }
+  }
+
+  const result = await tx.notification.findMany({
+    where: {
+      projectId,
+      ...(status ? { status } : {}),
+      ...(type ? { type } : {}),
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: limit + 1,
+    ...(cursor ? { cursor: { id: cursor } } : {}),
+    select: SAFE_FIELDS,
+  });
+
+  const hasMore = result.length > limit;
+  const data = hasMore ? result.slice(0, limit) : result;
+  const nextCursor = hasMore ? data[limit - 1].id : null;
+
+  return { data, nextCursor, hasMore };
 };
 
 const createNotification = async (project, data) => {
@@ -92,4 +149,5 @@ const createNotification = async (project, data) => {
 export {
     createNotification,
     getNotificationById,
+    listNotifications,
 };
