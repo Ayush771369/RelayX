@@ -50,7 +50,7 @@ export default function Settings() {
                   <input
                     type="text"
                     defaultValue="Developer"
-                    className="px-3 py-2 bg-input-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+                    className="px-3 py-2 bg-muted-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent"
                   />
                 </div>
                 <div className="space-y-2">
@@ -58,7 +58,7 @@ export default function Settings() {
                   <input
                     type="email"
                     defaultValue="developer@example.com"
-                    className="px-3 py-2 bg-input-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+                    className="px-3 py-2 bg-muted-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent"
                   />
                 </div>
                 <div className="space-y-2">
@@ -66,13 +66,13 @@ export default function Settings() {
                   <input
                     type="text"
                     placeholder="Optional"
-                    className="px-3 py-2 bg-input-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+                    className="px-3 py-2 bg-muted-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent"
                   />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">Timezone</label>
                   <select
-                    className="px-3 py-2 bg-input-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+                    className="px-3 py-2 bg-muted-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent"
                   >
                     <option>UTC</option>
                     <option>America/New_York</option>

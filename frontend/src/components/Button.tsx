@@ -15,13 +15,13 @@ export const Button = forwardRef<HTMLAnchorElement, ButtonProps>(
 
     const variants = {
       primary:
-        'bg-accent text-white focus:ring-accent hover:bg-accent-hover active:bg-accent-hover active:scale-[0.98]',
+        'bg-accent text-foreground focus:ring-accent hover:bg-accent-hover active:bg-accent-hover active:scale-[0.98]',
       secondary:
         'bg-muted-bg text-foreground border border-border focus:ring-accent hover:bg-accent-bg active:bg-accent-hover active:scale-[0.98]',
       ghost:
         'text-muted hover:bg-muted-bg focus:ring-accent active:bg-muted-bg active:scale-[0.98]',
       danger:
-        'bg-red-50 text-red-700 border border-red-100 focus:ring-red-500 hover:bg-red-100 active:bg-red-100 active:scale-[0.98]',
+        'bg-destructive-bg text-destructive-text border border-destructive focus:ring-destructive hover:bg-destructive/50 active:bg-destructive/30 active:scale-[0.98]',
     };
 
     const sizes = {

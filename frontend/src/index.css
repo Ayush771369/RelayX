@@ -1,26 +1,43 @@
 @import "tailwindcss";
 
 :root {
-  /* Concept 3 palette — light neutral background, lime-green accent, dark typography */
-  --background: #fafafa;
-  --foreground: #0f172a;
-  --muted: #64748b;
+  /* Concept 3 palette — warm cream background, fluorescent lime accent, near-black surfaces */
+  --background: #fafaf4;
+  --foreground: #0a0a0a;
+  --muted: #6b7280;
   --muted-bg: #f3f4f6;
-  --border: #e2e8f0;
-  --accent: #84cc16;
-  --accent-hover: #65a30d;
-  --accent-bg: #f0fdf4;
+  --border: #e5e7eb;
+  --accent: #bef264;
+  --accent-hover: #a3e635;
+  --accent-bg: #f7fee7;
   --card: #ffffff;
+  --surface: #0a0a0a;
+  --surface-2: #171717;
+  --surface-foreground: #fafaf4;
+  --surface-muted: #a1a1aa;
   --input-bg: #ffffff;
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+
+  --success: #22c55e;
+  --warning: #eab308;
+  --destructive: #ef4444;
+  --unknown: #6b7280;
+
+  --success-bg: #f0fdf4;
+  --success-text: #15803d;
+  --warning-bg: #fefce8;
+  --warning-text: #713f12;
+  --destructive-bg: #fef2f2;
+  --destructive-text: #b91c1c;
+  --unknown-bg: #f3f4f6;
+  --unknown-text: #4b5563;
 
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Consolas, 'Liberation Mono',
     monospace;
 
-  --sidebar-width: 260px;
   --top-nav-height: 64px;
 }
 

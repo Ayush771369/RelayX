@@ -4,10 +4,11 @@ import { cn } from '@/lib/utils';
 interface CardProps extends HTMLAttributes<HTMLDivElement> {
   padding?: 'none' | 'sm' | 'md' | 'lg';
   hoverable?: boolean;
+  variant?: 'default' | 'surface';
 }
 
 export const Card = forwardRef<HTMLDivElement, CardProps>(
-  ({ className, padding = 'md', hoverable = false, children, ...props }, ref) => {
+  ({ className, padding = 'md', hoverable = false, variant = 'default', children, ...props }, ref) => {
     const paddingStyles = {
       none: 'p-0',
       sm: 'p-4',
@@ -16,7 +17,10 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
     };
 
     const baseStyles = cn(
-      'bg-card border border-border rounded-xl shadow-sm transition-all duration-200',
+      'rounded-xl shadow-sm transition-all duration-200',
+      variant === 'surface'
+        ? 'bg-surface text-surface-foreground border border-surface-2'
+        : 'bg-card border border-border',
       hoverable
         ? 'hover:shadow hover:border-accent/50 hover:-translate-y-0.5'
         : ''

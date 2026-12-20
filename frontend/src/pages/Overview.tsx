@@ -1,113 +1,109 @@
-import { Card, CardTitle, CardDescription } from '@/components/Card';
-import { Badge } from '@/components/Badge';
+import { Card, CardTitle, CardDescription, CardContent } from '@/components/Card';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/motion';
-import { TrendingUp, Activity, Mail, Settings } from 'lucide-react';
+import { Mail, Activity, Settings, TrendingUp } from 'lucide-react';
+
+const CHANNELS = [
+  { label: 'Email', icon: Mail, key: 'email' },
+  { label: 'SMS', icon: Activity, key: 'sms' },
+  { label: 'Push', icon: Settings, key: 'push' },
+  { label: 'Webhook', icon: TrendingUp, key: 'webhook' },
+];
 
 export default function Overview() {
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Overview</h1>
-          <p className="text-muted text-sm">Monitor your notification activity and project health.</p>
+          <p className="text-muted">Monitor your notification activity and project health.</p>
         </div>
         <Button variant="primary" href="#" size="sm">
           Create Notification
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card padding="none">
-          <div className="p-4">
-            <div className="flex items-center justify-between mb-2">
-              <CardTitle className="text-sm font-medium text-muted">Notifications Sent</CardTitle>
-              <Mail className="h-4 w-4 text-muted" />
-            </div>
-            <div className="text-2xl font-bold">—</div>
-            <CardDescription className="mt-1 text-xs">No notifications sent yet</CardDescription>
-            <div className="mt-3 flex items-center gap-1">
-              <Badge variant="secondary" size="sm">All time</Badge>
-            </div>
-          </div>
-        </Card>
-
-        <Card padding="none">
-          <div className="p-4">
-            <div className="flex items-center justify-between mb-2">
-              <CardTitle className="text-sm font-medium text-muted">Pending</CardTitle>
-              <Activity className="h-4 w-4 text-muted" />
-            </div>
-            <div className="text-2xl font-bold">—</div>
-            <CardDescription className="mt-1 text-xs">Waiting to be delivered</CardDescription>
-            <div className="mt-3 flex items-center gap-1">
-              <Badge variant="warning" size="sm">Pending</Badge>
-            </div>
-          </div>
-        </Card>
-
-        <Card padding="none">
-          <div className="p-4">
-            <div className="flex items-center justify-between mb-2">
-              <CardTitle className="text-sm font-medium text-muted">Failed</CardTitle>
-              <Settings className="h-4 w-4 text-muted" />
-            </div>
-            <div className="text-2xl font-bold">—</div>
-            <CardDescription className="mt-1 text-xs">Delivery failures</CardDescription>
-            <div className="mt-3 flex items-center gap-1">
-              <Badge variant="destructive" size="sm">Failed</Badge>
-            </div>
-          </div>
-        </Card>
-
-        <Card padding="none">
-          <div className="p-4">
-            <div className="flex items-center justify-between mb-2">
-              <CardTitle className="text-sm font-medium text-muted">Active Projects</CardTitle>
-              <TrendingUp className="h-4 w-4 text-muted" />
-            </div>
-            <div className="text-2xl font-bold">—</div>
-            <CardDescription className="mt-1 text-xs">Configured projects</CardDescription>
-            <div className="mt-3 flex items-center gap-1">
-              <Badge variant="accent" size="sm">Active</Badge>
-            </div>
-          </div>
-        </Card>
+      {/* Key metric — notification count highlighted in lime */}
+      <div className="flex items-baseline gap-2">
+        <span className="text-lg font-medium text-foreground">Notifications sent</span>
+        <span className="text-3xl font-bold text-accent font-mono">—</span>
       </div>
 
+      {/* Four white channel cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {CHANNELS.map((channel, index) => (
+          <Card
+            key={channel.key}
+            padding="none"
+            hoverable
+            className={index === 0 ? 'bg-accent-bg' : ''}
+          >
+            <div className="p-4">
+              <div className="flex items-center justify-between mb-2">
+                <CardTitle className="text-sm font-medium text-muted">{channel.label}</CardTitle>
+                <channel.icon className="h-4 w-4 text-muted" />
+              </div>
+              <div className="text-2xl font-bold font-mono text-foreground">—</div>
+              <CardDescription className="mt-1 text-xs text-muted">No activity yet</CardDescription>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      {/* Delivery progress indicators — dark surface with coloured segments */}
+      <Card variant="surface" padding="none" className="mt-2">
+        <CardContent className="p-4">
+          <CardTitle className="text-sm font-semibold text-surface-foreground mb-3">
+            Delivery progress
+          </CardTitle>
+          <div className="space-y-3">
+            {CHANNELS.map((channel) => (
+              <div key={channel.key} className="flex items-center gap-3">
+                <span className="w-16 text-xs font-mono text-surface-muted">{channel.label}</span>
+                <div className="flex-1 h-1.5 rounded-full bg-surface-2 overflow-hidden">
+                  <div className="h-full bg-accent w-1/3" />
+                  <div className="h-full bg-destructive w-1/12" />
+                  <div className="h-full bg-unknown w-1/12" />
+                </div>
+                <span className="w-8 text-xs font-mono text-surface-foreground">—</span>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Latest dispatches — white panel */}
         <Card padding="none">
-          <div className="p-5">
-            <CardTitle className="text-sm font-semibold">Recent Activity</CardTitle>
+          <CardContent className="p-5">
+            <CardTitle className="text-sm font-semibold text-foreground">Latest dispatches</CardTitle>
             <CardDescription className="mt-1 text-xs text-muted">
-              Latest notification events across your projects.
+              Most recent notification deliveries across your projects.
             </CardDescription>
             <EmptyState
               className="mt-6 py-6"
-              title="No recent activity"
-              description="Notification events will appear here as they are delivered."
+              title="No recent dispatches"
+              description="Deliveries will appear here as notifications are sent."
             />
-          </div>
+          </CardContent>
         </Card>
 
-        <Card padding="none">
-          <div className="p-5">
-            <CardTitle className="text-sm font-semibold">Quick Actions</CardTitle>
-            <CardDescription className="mt-1 text-xs text-muted">
-              Common tasks to get started with NotifyX.
+        {/* Needs a look — near-black panel with lime heading and CTA */}
+        <Card variant="surface" padding="none">
+          <CardContent className="p-5">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="h-1 w-3 bg-accent rounded" />
+              <CardTitle className="text-sm font-bold text-accent">Needs a look</CardTitle>
+            </div>
+            <CardDescription className="mt-1 text-xs text-surface-muted">
+              Review the deliveries below that require attention.
             </CardDescription>
-            <div className="mt-4 space-y-2">
-              <Button variant="secondary" className="w-full justify-start" size="sm" href="/notifications">
-                Send a notification
-              </Button>
-              <Button variant="secondary" className="w-full justify-start" size="sm" href="/projects">
-                Create a project
-              </Button>
-              <Button variant="secondary" className="w-full justify-start" size="sm" href="/api-playground">
-                Open API Playground
+            <div className="mt-6">
+              <Button variant="primary" size="sm" href="/notifications">
+                Review deliveries
               </Button>
             </div>
-          </div>
+          </CardContent>
         </Card>
       </div>
     </div>

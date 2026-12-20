@@ -1,9 +1,18 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Bell, Menu as MenuIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface TopNavProps {
   onMenuClick?: () => void;
 }
+
+const NAV_ITEMS = [
+  { href: '/', label: 'Overview' },
+  { href: '/notifications', label: 'Notifications' },
+  { href: '/projects', label: 'Projects' },
+  { href: '/api-playground', label: 'API Playground' },
+  { href: '/settings', label: 'Settings' },
+];
 
 export function TopNav({ onMenuClick }: TopNavProps) {
   const location = useLocation();
@@ -19,9 +28,9 @@ export function TopNav({ onMenuClick }: TopNavProps) {
   const title = pageTitles[location.pathname] || 'Overview';
 
   return (
-    <header className="sticky top-0 z-10 h-top-nav border-b border-border bg-card/95 backdrop-blur supports-[backdrop-blur]:bg-card/80">
+    <header className="sticky top-0 z-20 h-top-nav border-b border-border bg-card/95 backdrop-blur supports-[backdrop-blur]:bg-card/80">
       <div className="flex items-center justify-between h-full px-6">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-8">
           {onMenuClick && (
             <button
               onClick={onMenuClick}
@@ -31,6 +40,27 @@ export function TopNav({ onMenuClick }: TopNavProps) {
               <MenuIcon className="h-5 w-5" />
             </button>
           )}
+
+          <nav className="flex items-center gap-6 text-sm font-medium hidden md:flex">
+            {NAV_ITEMS.map((item) => {
+              const active = location.pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  className={cn(
+                    'flex items-center gap-1 px-3 py-2.5 rounded-md transition-colors',
+                    active
+                      ? 'bg-accent-bg text-accent border-b-2 border-accent pb-1.5'
+                      : 'text-muted hover:text-foreground hover:bg-muted-bg'
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+
           <Link
             to="/"
             className="text-sm font-semibold text-foreground"
@@ -54,7 +84,7 @@ export function TopNav({ onMenuClick }: TopNavProps) {
               <p className="text-sm font-medium text-foreground">Developer</p>
               <p className="text-xs text-muted">notifyx@example.com</p>
             </div>
-            <div className="w-8 h-8 rounded-full bg-muted-bg flex items-center justify-center text-muted">
+            <div className="w-8 h-8 rounded-full bg-surface-2 flex items-center justify-center text-foreground border border-border">
               D
             </div>
           </div>

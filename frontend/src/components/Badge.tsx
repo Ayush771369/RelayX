@@ -17,12 +17,12 @@ interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 const badgeVariants: Record<BadgeVariant, string> = {
-  default: 'bg-muted-bg text-muted border border-border',
+  default: 'bg-transparent text-muted border border-border',
   secondary: 'bg-muted-bg text-foreground border border-border',
-  accent: 'bg-accent-bg text-accent border border-accent/20',
-  success: 'bg-green-50 text-green-700 border border-green-100',
-  warning: 'bg-amber-50 text-amber-700 border border-amber-100',
-  destructive: 'bg-red-50 text-red-700 border border-red-100',
+  accent: 'bg-accent-bg text-accent border border-accent',
+  success: 'bg-success-bg text-success-text border border-success',
+  warning: 'bg-warning-bg text-warning-text border border-warning',
+  destructive: 'bg-destructive-bg text-destructive-text border border-destructive',
 };
 
 const badgeSizes: Record<BadgeSize, string> = {
