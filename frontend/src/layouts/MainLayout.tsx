@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from '@/components/Sidebar';
 import { TopNav } from '@/components/TopNav';
+import { PageTransition } from '@/components/motion';
 import { useState } from 'react';
 
 export default function MainLayout() {
@@ -17,7 +18,9 @@ export default function MainLayout() {
         <TopNav onMenuClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)} />
 
         <main className="flex-1 overflow-y-auto p-6 md:p-8">
-          <Outlet />
+          <PageTransition>
+            <Outlet />
+          </PageTransition>
         </main>
       </div>
     </div>

@@ -14,12 +14,14 @@ export const Button = forwardRef<HTMLAnchorElement, ButtonProps>(
       'inline-flex items-center justify-center rounded-md font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none';
 
     const variants = {
-      primary: 'bg-accent text-white focus:ring-accent hover:bg-accent-hover active:bg-accent-hover',
+      primary:
+        'bg-accent text-white focus:ring-accent hover:bg-accent-hover active:bg-accent-hover active:scale-[0.98]',
       secondary:
-        'bg-muted-bg text-foreground border border-border focus:ring-accent hover:bg-accent-bg',
-      ghost: 'text-muted hover:bg-muted-bg focus:ring-accent',
+        'bg-muted-bg text-foreground border border-border focus:ring-accent hover:bg-accent-bg active:bg-accent-hover active:scale-[0.98]',
+      ghost:
+        'text-muted hover:bg-muted-bg focus:ring-accent active:bg-muted-bg active:scale-[0.98]',
       danger:
-        'bg-red-50 text-red-700 border border-red-100 focus:ring-red-500 hover:bg-red-100',
+        'bg-red-50 text-red-700 border border-red-100 focus:ring-red-500 hover:bg-red-100 active:bg-red-100 active:scale-[0.98]',
     };
 
     const sizes = {

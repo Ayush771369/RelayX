@@ -3,10 +3,11 @@ import { cn } from '@/lib/utils';
 
 interface CardProps extends HTMLAttributes<HTMLDivElement> {
   padding?: 'none' | 'sm' | 'md' | 'lg';
+  hoverable?: boolean;
 }
 
 export const Card = forwardRef<HTMLDivElement, CardProps>(
-  ({ className, padding = 'md', children, ...props }, ref) => {
+  ({ className, padding = 'md', hoverable = false, children, ...props }, ref) => {
     const paddingStyles = {
       none: 'p-0',
       sm: 'p-4',
@@ -14,10 +15,17 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
       lg: 'p-8',
     };
 
+    const baseStyles = cn(
+      'bg-card border border-border rounded-xl shadow-sm transition-all duration-200',
+      hoverable
+        ? 'hover:shadow hover:border-accent/50 hover:-translate-y-0.5'
+        : ''
+    );
+
     return (
       <div
         ref={ref}
-        className={cn('bg-card border border-border rounded-xl shadow-sm', paddingStyles[padding], className)}
+        className={cn(baseStyles, paddingStyles[padding], className)}
         {...props}
       >
         {children}
@@ -48,7 +56,7 @@ interface CardTitleProps extends HTMLAttributes<HTMLHeadingElement> {}
 
 export const CardTitle = forwardRef<HTMLHeadingElement, CardTitleProps>(
   ({ className, children, ...props }, ref) => (
-    <h3 ref={ref} className={cn('text-xl font-semibold text-foreground tracking-tight', className)} {...props}>
+    <h3 ref={ref} className={cn('text-lg font-semibold text-foreground tracking-tight', className)} {...props}>
       {children}
     </h3>
   )

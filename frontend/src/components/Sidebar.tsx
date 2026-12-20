@@ -37,7 +37,7 @@ export function Sidebar({ isCollapsed = false, onToggle }: SidebarProps) {
   return (
     <aside
       className={cn(
-        'inset-y-0 left-0 z-20 flex flex-col border-r border-border bg-card',
+        'inset-y-0 left-0 z-20 flex flex-col border-r border-border bg-card transition-all duration-300 ease-in-out',
         isCollapsed ? 'w-16' : 'w-sidebar'
       )}
     >
@@ -71,10 +71,10 @@ export function Sidebar({ isCollapsed = false, onToggle }: SidebarProps) {
               to={item.href}
               onClick={() => navigate(item.href)}
               className={cn(
-                'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
+                'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-all duration-200',
                 active
                   ? 'bg-accent-bg text-accent border-r-2 border-accent'
-                  : 'text-muted hover:text-foreground hover:bg-muted-bg'
+                  : 'border-r-2 border-transparent text-muted hover:text-foreground hover:bg-muted-bg'
               )}
             >
               <Icon className="h-5 w-5" />

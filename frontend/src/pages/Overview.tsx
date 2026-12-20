@@ -1,6 +1,7 @@
 import { Card, CardTitle, CardDescription } from '@/components/Card';
 import { Badge } from '@/components/Badge';
 import { Button } from '@/components/Button';
+import { EmptyState } from '@/components/motion';
 import { TrendingUp, Activity, Mail, Settings } from 'lucide-react';
 
 export default function Overview() {
@@ -81,10 +82,11 @@ export default function Overview() {
             <CardDescription className="mt-1 text-xs text-muted">
               Latest notification events across your projects.
             </CardDescription>
-            <div className="mt-4 flex items-center justify-between text-sm">
-              <span className="text-muted">No recent activity</span>
-              <Badge variant="secondary" size="sm">—</Badge>
-            </div>
+            <EmptyState
+              className="mt-6 py-6"
+              title="No recent activity"
+              description="Notification events will appear here as they are delivered."
+            />
           </div>
         </Card>
 
