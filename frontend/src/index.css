@@ -1,37 +1,33 @@
 @import "tailwindcss";
 
-:root {
+@theme {
   /* Concept 3 palette — warm cream background, fluorescent lime accent, near-black surfaces */
-  --background: #fafaf4;
-  --foreground: #0a0a0a;
-  --muted: #6b7280;
-  --muted-bg: #f3f4f6;
-  --border: #e5e7eb;
-  --accent: #bef264;
-  --accent-hover: #a3e635;
-  --accent-bg: #f7fee7;
-  --card: #ffffff;
-  --surface: #0a0a0a;
-  --surface-2: #171717;
-  --surface-foreground: #fafaf4;
-  --surface-muted: #a1a1aa;
-  --input-bg: #ffffff;
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --color-background: #fafaf4;
+  --color-foreground: #0a0a0a;
+  --color-muted: #6b7280;
+  --color-muted-bg: #f3f4f6;
+  --color-border: #e5e7eb;
+  --color-accent: #bef264;
+  --color-accent-hover: #a3e635;
+  --color-accent-bg: #f7fee7;
+  --color-card: #fdfdf8;
+  --color-surface: #0a0a0a;
+  --color-surface-2: #171717;
+  --color-surface-foreground: #fafaf4;
+  --color-surface-muted: #a1a1aa;
 
-  --success: #22c55e;
-  --warning: #eab308;
-  --destructive: #ef4444;
-  --unknown: #6b7280;
-
-  --success-bg: #f0fdf4;
-  --success-text: #15803d;
-  --warning-bg: #fefce8;
-  --warning-text: #713f12;
-  --destructive-bg: #fef2f2;
-  --destructive-text: #b91c1c;
-  --unknown-bg: #f3f4f6;
-  --unknown-text: #4b5563;
+  --color-success: #22c55e;
+  --color-success-bg: #f0fdf4;
+  --color-success-text: #15803d;
+  --color-warning: #eab308;
+  --color-warning-bg: #fefce8;
+  --color-warning-text: #713f12;
+  --color-destructive: #ef4444;
+  --color-destructive-bg: #fef2f2;
+  --color-destructive-text: #b91c1c;
+  --color-unknown: #6b7280;
+  --color-unknown-bg: #f3f4f6;
+  --color-unknown-text: #4b5563;
 
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
@@ -43,8 +39,8 @@
 
 body {
   margin: 0;
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--color-background);
+  color: var(--color-foreground);
   font-family: var(--font-sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -57,7 +53,7 @@ h1 {
   font-size: 1.875rem;
   font-weight: 600;
   letter-spacing: -0.025em;
-  color: var(--foreground);
+  color: var(--color-foreground);
   margin: 0 0 0.5rem 0;
 }
 
@@ -65,19 +61,19 @@ h2 {
   font-size: 1.5rem;
   font-weight: 600;
   letter-spacing: -0.025em;
-  color: var(--foreground);
+  color: var(--color-foreground);
   margin: 0 0 0.5rem 0;
 }
 
 h3 {
   font-size: 1.25rem;
   font-weight: 600;
-  color: var(--foreground);
+  color: var(--color-foreground);
   margin: 0 0 0.5rem 0;
 }
 
 p {
-  color: var(--muted);
+  color: var(--color-muted);
   margin: 0;
   line-height: 1.5;
 }
@@ -90,8 +86,8 @@ a {
 code {
   font-family: var(--font-mono);
   font-size: 0.875em;
-  background: var(--muted-bg);
-  border: 1px solid var(--border);
+  background: var(--color-muted-bg);
+  border: 1px solid var(--color-border);
   border-radius: 4px;
   padding: 2px 6px;
 }
