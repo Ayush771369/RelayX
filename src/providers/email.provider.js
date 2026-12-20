@@ -1,5 +1,11 @@
 import { providerFailure, providerSuccess, providerUnknown } from './provider.contract.js';
 import { appendFileSync } from 'node:fs';
+import { loadEmailProviderConfig } from '../config/email.config.js';
+
+// Validate email provider configuration at startup. When EMAIL_PROVIDER is set
+// to "resend", required credentials must be present or the module fails to load
+// with a clear configuration error. Mock mode requires no Resend credentials.
+const emailProviderConfig = loadEmailProviderConfig();
 
 const mockRequests = new Map();
 const mockOutcomes = new Map();
