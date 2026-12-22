@@ -5,10 +5,10 @@ import { cn } from '@/lib/utils';
 import { Mail, Activity, Settings, TrendingUp } from 'lucide-react';
 
 const CHANNELS = [
-  { label: 'Email', icon: Mail, key: 'email' },
-  { label: 'SMS', icon: Activity, key: 'sms' },
-  { label: 'Push', icon: Settings, key: 'push' },
-  { label: 'Webhook', icon: TrendingUp, key: 'webhook' },
+  { label: 'Email', icon: Mail, key: 'email', marker: '■' },
+  { label: 'SMS', icon: Activity, key: 'sms', marker: '●' },
+  { label: 'Push', icon: Settings, key: 'push', marker: '▲' },
+  { label: 'Webhook', icon: TrendingUp, key: 'webhook', marker: '◆' },
 ];
 
 export default function Overview() {
@@ -24,13 +24,13 @@ export default function Overview() {
         </Button>
       </div>
 
-      {/* Key metric — notification count highlighted in lime */}
+      {/* Headline metric — Concept 3 opens with the big number */}
       <div className="flex items-baseline gap-2">
-        <span className="text-lg font-medium text-foreground">Notifications sent</span>
-        <span className="text-3xl font-bold text-accent font-mono">—</span>
+        <span className="text-lg font-medium text-foreground">Notifications sent today</span>
+        <span className="text-4xl font-bold text-accent font-mono tracking-tight">—</span>
       </div>
 
-      {/* Four white channel cards */}
+      {/* Channel summary cards with Concept 3 markers */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {CHANNELS.map((channel, index) => (
           <Card
@@ -38,15 +38,18 @@ export default function Overview() {
             padding="none"
             hoverable
             className={cn(
-              index === 0 ? 'bg-accent-bg border-l-4 border-accent' : ''
+              index === 0 ? 'border-l-4 border-accent' : ''
             )}
           >
             <div className="p-4">
-              <div className="flex items-center justify-between mb-2">
-                <CardTitle className="text-sm font-medium text-muted">{channel.label}</CardTitle>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono font-bold text-accent">{channel.marker}</span>
+                  <CardTitle className="text-sm font-medium text-muted">{channel.label}</CardTitle>
+                </div>
                 <channel.icon className="h-4 w-4 text-muted" />
               </div>
-              <div className="text-2xl font-bold font-mono text-foreground">—</div>
+              <div className="text-3xl font-bold font-mono text-foreground">—</div>
               <CardDescription className="mt-1 text-xs text-muted">No activity yet</CardDescription>
             </div>
           </Card>
