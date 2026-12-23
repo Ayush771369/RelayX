@@ -60,7 +60,7 @@ interface CardTitleProps extends HTMLAttributes<HTMLHeadingElement> {}
 
 export const CardTitle = forwardRef<HTMLHeadingElement, CardTitleProps>(
   ({ className, children, ...props }, ref) => (
-    <h3 ref={ref} className={cn('text-lg font-semibold text-foreground tracking-tight', className)} {...props}>
+    <h3 ref={ref} className={cn('text-lg font-semibold tracking-tight', className)} {...props}>
       {children}
     </h3>
   )
@@ -72,7 +72,7 @@ interface CardDescriptionProps extends HTMLAttributes<HTMLParagraphElement> {}
 
 export const CardDescription = forwardRef<HTMLParagraphElement, CardDescriptionProps>(
   ({ className, children, ...props }, ref) => (
-    <p ref={ref} className={cn('text-sm text-muted', className)} {...props}>
+    <p ref={ref} className={cn('text-sm', className)} {...props}>
       {children}
     </p>
   )
