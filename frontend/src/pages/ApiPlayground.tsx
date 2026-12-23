@@ -114,7 +114,9 @@ const buildPayload = (): Payload => {
         type: response.data.type,
         status: response.data.status,
         payload: response.data.payload,
-      });
+        ms: response.data.ms,
+        json: response.data.json,
+      } as NotificationResult);
     } catch (err) {
       setStage('failed' as const);
       const apiErr = err as { response?: { data?: { message?: string } } };
@@ -122,8 +124,10 @@ const buildPayload = (): Payload => {
         id: '',
         type: selectedChannel,
         status: 'FAILED' as const,
-        payload: { recipient, error: apiErr.response?.data?.message || 'Send failed' },
-      });
+        payload: { recipient } as const,
+        json: apiErr.response?.data?.message || 'Send failed',
+        ms: 0,
+      } as NotificationResult);
     }
   };
 

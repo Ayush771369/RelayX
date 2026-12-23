@@ -59,13 +59,6 @@ export default function Projects() {
 
   const form = useForm<CreateProjectFormData>({
     defaultValues: { name: '' },
-    resolver: {
-      validate: async (values: CreateProjectFormData) => {
-        const result = schema.safeParse(values);
-        if (!result.success) return result.error.issues;
-        return [];
-      },
-    },
   });
 
   return (
@@ -78,11 +71,7 @@ export default function Projects() {
         <div>
           <Button
             variant="primary"
-            onClick={() => {
-              const result = form.trigger('submit');
-              if (result) form.handleSubmit(onSubmit)();
-            }}
-            disabled={creating}
+            onClick={form.handleSubmit(onSubmit) as any}
             isLoading={creating}
             className="gap-2">
             <span>Create project</span>
@@ -95,7 +84,7 @@ export default function Projects() {
           role="alert"
           className="flex items-start gap-2 p-3 rounded-md bg-destructive-bg text-destructive-text text-sm border border-destructive"
         >
-          <AlertCircle className="h-4 w-4 flex-shrink-0" />
+          <AlertCircle className="h-4 w-4 shrink-0" />
           <p>{serverError}</p>
         </div>
       )}

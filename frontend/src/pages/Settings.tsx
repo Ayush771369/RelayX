@@ -1,7 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/Card';
 import { Button } from '@/components/Button';
-import { User, Shield, Bell, Mail, ExternalLink } from 'lucide-react';
-import { api } from '@/lib/api';
+import { User, Shield, Bell, Mail } from 'lucide-react';
 
 export default function Settings() {
   return (
