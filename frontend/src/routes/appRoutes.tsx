@@ -11,6 +11,7 @@ import NotFound from '@/pages/NotFound';
 import { ProtectedRoute, GuestRoute } from '@/components/auth/RouteGuard';
 import { AuthProvider } from '@/context/AuthContext';
 import { ApiKeyProvider } from '@/context/ApiKeyContext';
+import { AuthLayout } from '@/components/auth/AuthLayout';
 
 export const appRouter = createBrowserRouter([
   {
@@ -28,9 +29,9 @@ export const appRouter = createBrowserRouter([
       { path: 'projects', element: <ProtectedRoute><Projects /></ProtectedRoute> },
       { path: 'api-playground', element: <ProtectedRoute><ApiPlayground /></ProtectedRoute> },
       { path: 'settings', element: <ProtectedRoute><Settings /></ProtectedRoute> },
-      { path: 'login', element: <GuestRoute><Login /></GuestRoute> },
-      { path: 'register', element: <GuestRoute><Register /></GuestRoute> },
-      { path: '*', Component: NotFound },
     ],
   },
+  { path: '/login', element: <AuthLayout><GuestRoute><Login /></GuestRoute></AuthLayout> },
+  { path: '/register', element: <AuthLayout><GuestRoute><Register /></GuestRoute></AuthLayout> },
+  { path: '*', Component: NotFound },
 ]);

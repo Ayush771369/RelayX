@@ -5,7 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/Card';
 import { Button } from '@/components/Button';
-import { Mail, Lock, AlertCircle, ChevronLeft } from 'lucide-react';
+import { Mail, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { AuthLayout } from '@/components/auth/AuthLayout';
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email format'),
@@ -18,6 +19,7 @@ export default function Login() {
   const navigate = useNavigate();
   const { login, isLoading: authLoading } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<LoginFormData>({
     defaultValues: { email: '', password: '' },
@@ -26,7 +28,6 @@ export default function Login() {
   const onSubmit = async (data: LoginFormData) => {
     setServerError(null);
 
-    // Zod validation (frontend field-level validation)
     const result = loginSchema.safeParse(data);
     if (!result.success) {
       result.error.issues.forEach((issue) => {
@@ -52,67 +53,88 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
-      <Card variant="surface" className="w-full max-w-md p-8">
-        <CardHeader className="pb-4">
-          <div className="flex items-center gap-2 mb-2">
-            <ChevronLeft className="h-4 w-4 text-surface-muted" />
-            <a href="/" className="text-xs text-surface-muted hover:text-accent transition-colors">
-              Back to home
-            </a>
-          </div>
-          <CardTitle className="text-2xl font-bold tracking-tight">Welcome back</CardTitle>
+    <AuthLayout>
+      <Card variant="surface" className="p-8 md:p-10">
+        <CardHeader className="pb-6 mb-4">
+          <CardTitle className="text-2xl font-bold tracking-tight">Sign in</CardTitle>
           <CardDescription className="text-surface-muted">
-            Sign in to your NotifyX account
+            Access your notification projects and API keys.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           {serverError && (
-            <div className="flex items-center gap-2 p-3 rounded-md bg-destructive-bg text-destructive-text text-sm border border-destructive">
-              <AlertCircle className="h-4 w-4" />
-              {serverError}
+            <div
+              role="alert"
+              className="flex items-start gap-2 p-3 rounded-md bg-destructive-bg text-destructive-text text-sm border border-destructive"
+            >
+              <AlertCircle className="h-4 w-4 flex-shrink-0" />
+              <p>{serverError}</p>
             </div>
           )}
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
             <div className="space-y-2">
-              <label className="text-sm font-medium text-surface-foreground">
+              <label htmlFor="email" className="text-sm font-medium text-surface-foreground">
                 Email address
               </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-3 h-4 w-4 text-surface-muted" />
                 <input
+                  id="email"
                   type="email"
                   placeholder="you@example.com"
                   autoComplete="email"
                   {...form.register('email')}
-                  className="px-3 py-2 pl-9 bg-surface-2 border border-surface-2 rounded-md text-surface-foreground focus:outline-none focus:ring-2 focus:ring-accent text-sm"
+                  className="px-3 py-3 pl-9 bg-surface-2 border border-surface-2 rounded-md text-surface-foreground focus:outline-none focus:ring-2 focus:ring-accent text-sm"
                 />
                 {form.formState.errors.email && (
-                  <p className="text-xs text-destructive mt-1">
+                  <p
+                    id="email-error"
+                    className="text-xs text-destructive mt-1"
+                    role="alert"
+                  >
                     {form.formState.errors.email.message}
                   </p>
                 )}
               </div>
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium text-surface-foreground">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-3 h-4 w-4 text-surface-muted" />
-                <input
-                  type="password"
-                  placeholder="••••••••"
-                  autoComplete="current-password"
-                  {...form.register('password')}
-                  className="px-3 py-2 pl-9 bg-surface-2 border border-surface-2 rounded-md text-surface-foreground focus:outline-none focus:ring-2 focus:ring-accent text-sm"
-                />
-                {form.formState.errors.password && (
-                  <p className="text-xs text-destructive mt-1">
-                    {form.formState.errors.password.message}
-                  </p>
-                )}
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="password"
+                  className="text-sm font-medium text-surface-foreground"
+                >
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="p-1.5 text-surface-muted hover:text-accent transition-colors focus:outline-none focus:ring-2 focus:ring-accent rounded-md"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
               </div>
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                placeholder="••••••••"
+                autoComplete="current-password"
+                {...form.register('password')}
+                className="px-3 py-3 pr-9 bg-surface-2 border border-surface-2 rounded-md text-surface-foreground focus:outline-none focus:ring-2 focus:ring-accent text-sm"
+              />
+              {form.formState.errors.password && (
+                <p
+                  id="password-error"
+                  className="text-xs text-destructive mt-1"
+                  role="alert"
+                >
+                  {form.formState.errors.password.message}
+                </p>
+              )}
             </div>
             <Button
               variant="primary"
@@ -137,6 +159,6 @@ export default function Login() {
           </p>
         </CardContent>
       </Card>
-    </div>
+    </AuthLayout>
   );
 }
