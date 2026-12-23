@@ -18,17 +18,28 @@ export const appRouter = createBrowserRouter([
   // Public landing page — no authentication required
   { path: '/', element: <Landing /> },
 
-  // Authentication pages — standalone layout, guest-only
+  // Authentication pages — standalone layout, guest-only.
+  // AuthProvider wraps AuthLayout so GuestRoute (which calls useAuth())
+  // has access to auth context. Previously AuthProvider only wrapped /app/*,
+  // so navigating to /register threw "useAuth must be used within an AuthProvider".
   {
     path: '/login',
-    element: <AuthLayout />,
+    element: (
+      <AuthProvider>
+        <AuthLayout />
+      </AuthProvider>
+    ),
     children: [
       { index: true, element: <GuestRoute><Login /></GuestRoute> },
     ],
   },
   {
     path: '/register',
-    element: <AuthLayout />,
+    element: (
+      <AuthProvider>
+        <AuthLayout />
+      </AuthProvider>
+    ),
     children: [
       { index: true, element: <GuestRoute><Register /></GuestRoute> },
     ],
