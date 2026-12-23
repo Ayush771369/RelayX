@@ -1,40 +1,33 @@
 @import "tailwindcss";
 
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap");
+
 @theme {
-  /* Concept 3 palette — warm cream background, fluorescent lime accent, near-black surfaces */
-  --color-background: #fafaf4;
-  --color-foreground: #0a0a0a;
+  /* The Delivery Record — paper grey, ink, cobalt */
+  --color-background: #ecedea;
+  --color-foreground: #15191e;
   --color-muted: #6b7280;
-  --color-muted-bg: #f3f4f6;
-  --color-border: #e5e7eb;
-  --color-accent: #bef264;
-  --color-accent-hover: #a3e635;
-  --color-accent-bg: #f7fee7;
-  --color-card: #fdfdf0;
-  --color-surface: #0a0a0a;
-  --color-surface-2: #171717;
-  --color-surface-foreground: #fafaf4;
-  --color-surface-muted: #a1a1aa;
+  --color-muted-bg: #ffffff;
+  --color-border: #c9ccce;
+  --color-accent: #2743c4;
+  --color-accent-hover: #1d35a3;
+  --color-accent-bg: #eef0f8;
+  --color-card: #ffffff;
 
-  --color-success: #22c55e;
-  --color-success-bg: #f0fdf4;
-  --color-success-text: #15803d;
-  --color-warning: #eab308;
-  --color-warning-bg: #fefce8;
-  --color-warning-text: #713f12;
-  --color-destructive: #ef4444;
-  --color-destructive-bg: #fef2f2;
-  --color-destructive-text: #b91c1c;
+  /* Delivery states only */
+  --color-pending: #c9ccce;
+  --color-processing: #2743c4;
+  --color-sent: #bef264;
+  --color-failed: #b91c1c;
   --color-unknown: #6b7280;
-  --color-unknown-bg: #f3f4f6;
-  --color-unknown-text: #4b5563;
 
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Consolas, 'Liberation Mono',
-    monospace;
-
-  --top-nav-height: 64px;
+  /* Typography */
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans-condensed: "IBM Plex Sans Condensed", system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, "SF Mono",
+    Consolas, "Liberation Mono", monospace;
 }
 
 body {
@@ -48,46 +41,69 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Typography scale */
-h1 {
-  font-size: 1.875rem;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  color: var(--color-foreground);
-  margin: 0 0 0.5rem 0;
-}
-
-h2 {
-  font-size: 1.5rem;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  color: var(--color-foreground);
-  margin: 0 0 0.5rem 0;
-}
-
-h3 {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--color-foreground);
-  margin: 0 0 0.5rem 0;
-}
-
-p {
-  color: var(--color-muted);
-  margin: 0;
-  line-height: 1.5;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
+/* Code and pre — keep natural margins */
 code {
   font-family: var(--font-mono);
   font-size: 0.875em;
-  background: var(--color-muted-bg);
+  background: #f5f5f3;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
-  padding: 2px 6px;
+  border-radius: 2px;
+  padding: 1px 4px;
+}
+
+pre {
+  font-family: var(--font-mono);
+}
+
+/* Utility classes for the new design system */
+.font-condensed {
+  font-family: var(--font-sans-condensed);
+}
+
+.font-mono-brand {
+  font-family: var(--font-mono);
+}
+
+.border-hairline {
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--color-border);
+}
+
+/* Delivery state chips */
+.bg-pending {
+  background-color: var(--color-pending);
+}
+.bg-processing {
+  background-color: var(--color-processing);
+}
+.bg-sent {
+  background-color: var(--color-sent);
+}
+.text-sent {
+  color: var(--color-sent);
+}
+.text-accent {
+  color: var(--color-accent);
+}
+
+/* Highlighter stroke behind SENT */
+.highlight-sent {
+  background-image: linear-gradient(
+    120deg,
+    var(--color-sent) 0%,
+    var(--color-sent) 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 40%;
+  background-position: 0 88%;
+  padding-bottom: 0.25em;
+}
+
+/* Container */
+.container-record {
+  width: 100%;
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
 }
