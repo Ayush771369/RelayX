@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/Card';
 import { Button } from '@/components/Button';
-import { User, Shield, Bell, Mail } from 'lucide-react';
+import { User, Shield, Bell, Mail, ExternalLink } from 'lucide-react';
+import { api } from '@/lib/api';
 
 export default function Settings() {
   return (
@@ -84,6 +85,73 @@ export default function Settings() {
               <Button variant="secondary" size="sm">
                 Save Changes
               </Button>
+            </CardContent>
+          </Card>
+
+          {/* API Keys Management Section */}
+          <Card className="mt-6">
+            <CardHeader>
+              <CardTitle>API Keys</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-muted">
+                Generate API keys for your projects. Each key is tied to a specific project
+                and can be revoked at any time.
+              </p>
+
+              {/* API Key List */}
+              <div>
+                <h3 className="text-xs font-medium text-muted uppercase tracking-wider mb-3">Existing API Keys</h3>
+                <div className="space-y-3" id="api-keys-list">
+                  {/* Keys will be rendered here */}
+                  <p className="text-xs text-muted text-center" id="no-keys-message">
+                    No API keys found. Generate one below.
+                  </p>
+                </div>
+              </div>
+
+              {/* Create New API Key Form */}
+              <div>
+                <h3 className="text-xs font-medium text-muted uppercase tracking-wider mb-3">Generate API Key</h3>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs font-medium text-foreground">Select Project</label>
+                    <select id="project-select" className="px-3 py-2 bg-muted-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent">
+                      <option value="">-- Select a project --</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-foreground">Key Prefix</label>
+                    <input
+                      type="text"
+                      value="sk_live_"
+                      readOnly
+                      className="px-3 py-2 bg-muted-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+                    />
+                  </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      const projectSelect = document.getElementById('project-select') as HTMLSelectElement;
+                      const projectId = projectSelect.value;
+                      if (!projectId) {
+                        alert('Please select a project first');
+                        return;
+                      }
+                      // Generate API key via backend
+                      // This would typically be a backend endpoint, but for now we'll simulate
+                      // by showing the generated key format
+                      const generatedKey = `sk_live_${Math.random().toString(36).substring(2, 32)}`;
+                      navigator.clipboard.writeText(generatedKey).then(() => {
+                        alert('API key copied to clipboard: ' + generatedKey);
+                      });
+                    }}
+                  >
+                    Generate API Key
+                  </Button>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>

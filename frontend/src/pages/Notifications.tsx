@@ -5,6 +5,7 @@ import { Button } from '@/components/Button';
 import { cn } from '@/lib/utils';
 import { Mail, Phone, Smartphone, Link, Copy } from 'lucide-react';
 import { api } from '@/lib/api';
+import { AlertCircle } from 'lucide-react';
 
 const FILTERS = [
   { label: 'All', key: 'all' },
@@ -58,15 +59,24 @@ export default function Notifications() {
   const [notifications, setNotifications] = useState<Array<{ id: string; type: string; status: string; recipient: string; subject: string; createdAt: string }>>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>('all');
+  const [loading, setLoading] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
 
   // Fetch notifications from backend
   useEffect(() => {
     const fetchNotifications = async () => {
+      setLoading(true);
+      setServerError(null);
       try {
         const response = await api.get('/notifications');
         setNotifications(response.data.data);
       } catch (err) {
-        // Silently handle — shown elsewhere or via toast
+        const backendError = err as { response?: { data?: { message?: string } } };
+        setServerError(
+          backendError.response?.data?.message || 'Failed to fetch notifications'
+        );
+      } finally {
+        setLoading(false);
       }
     };
     fetchNotifications();
@@ -123,11 +133,26 @@ export default function Notifications() {
           <Card>
             <CardContent className="p-0">
               <div className="divide-y divide-border">
-                {filtered.length === 0 ? (
-                  <div className="p-8 text-center">
-                    <p className="text-sm text-muted">No notifications match the current filter.</p>
-                  </div>
-                ) : (
+                {serverError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 p-3 rounded-md bg-destructive-bg text-destructive-text text-sm border border-destructive"
+          >
+            <AlertCircle className="h-4 w-4 flex-shrink-0" />
+            <p>{serverError}</p>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="text-center py-8">
+            <span className="animate-spin h-8 w-8 mx-auto text-accent" />
+            <p className="mt-2 text-muted">Loading notifications...</p>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="p-8 text-center">
+            <p className="text-sm text-muted">No notifications match the current filter.</p>
+          </div>
+        ) : (
                   filtered.map((n) => {
                     const selected = n.id === selectedId;
                     const Icon = TYPE_ICONS[n.type];

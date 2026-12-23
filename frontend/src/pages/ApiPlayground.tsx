@@ -68,7 +68,7 @@ export default function ApiPlayground() {
   }, []);
 
   type Payload = {
-  recipient: string;
+  to: string;
   subject?: string;
   body?: string;
   ttl?: string;
@@ -79,7 +79,7 @@ export default function ApiPlayground() {
 };
 
 const buildPayload = (): Payload => {
-  const base: Payload = { recipient };
+  const base: Payload = { to: recipient };
   if (selectedChannel === 'EMAIL') {
     base.subject = TEMPLATE_SUBJECT[template];
     base.body = JSON.parse(body || '{}').body || JSON.parse(body || '{}').name || 'Notification';
@@ -130,7 +130,7 @@ const buildPayload = (): Payload => {
   let previewBody = 'Hi Maya, use the link below within 15 minutes.';
   try {
     const parsed = JSON.parse(body || '{}');
-    if (parsed.name || parsed.ttl) {
+    if (parsed.to || parsed.subject || parsed.body || parsed.name || parsed.ttl) {
       previewBody = `Hi ${parsed.name ?? 'there'}, use the link below within ${parsed.ttl ?? '15'} minutes.`;
     }
   } catch {

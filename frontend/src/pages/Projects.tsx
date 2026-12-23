@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Badge } from '@/components/Badge';
 import { Button } from '@/components/Button';
 import { Database } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { api } from '@/lib/api';
 
 const createProjectSchema = z.object({ name: z.string().min(1, 'Project name is required') });
@@ -16,11 +17,13 @@ export default function Projects() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState<Array<{ id: string; name: string; status: string; rateLimit: number; dailyQuota: number; notifications: number }>>([]);
   const [creating, setCreating] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
   // Fetch projects from backend
   useEffect(() => {
     const fetchProjects = async () => {
+      setLoading(true);
       try {
         const response = await api.get('/projects');
         setProjects(response.data.data);
@@ -29,6 +32,8 @@ export default function Projects() {
         setServerError(
           backendError.response?.data?.message || 'Failed to fetch projects'
         );
+      } finally {
+        setLoading(false);
       }
     };
     fetchProjects();
@@ -94,6 +99,20 @@ export default function Projects() {
           <p>{serverError}</p>
         </div>
       )}
+
+      {loading ? (
+        <div className="text-center py-8">
+          <span className="animate-spin h-8 w-8 mx-auto text-accent" />
+          <p className="mt-2 text-muted">Loading projects...</p>
+        </div>
+      ) : projects.length === 0 ? (
+        <div className="text-center py-8">
+          <p className="text-muted">No projects found.</p>
+          <p className="mt-1 text-xs text-muted">
+            Create your first project to get started.
+          </p>
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {projects.map((project) => (
