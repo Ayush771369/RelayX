@@ -6,7 +6,6 @@ import { useAuth } from '@/context/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/Card';
 import { Button } from '@/components/Button';
 import { Mail, Eye, EyeOff, AlertCircle } from 'lucide-react';
-import { AuthLayout } from '@/components/auth/AuthLayout';
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email format'),
@@ -53,8 +52,7 @@ export default function Login() {
   };
 
   return (
-    <AuthLayout>
-      <Card variant="surface" className="p-8 md:p-10">
+    <Card variant="surface" className="p-8 md:p-10">
         <CardHeader className="pb-6 mb-4">
           <CardTitle className="text-2xl font-bold tracking-tight">Sign in</CardTitle>
           <CardDescription className="text-surface-muted">
@@ -159,6 +157,5 @@ export default function Login() {
           </p>
         </CardContent>
       </Card>
-    </AuthLayout>
   );
 }

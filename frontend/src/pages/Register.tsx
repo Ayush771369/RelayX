@@ -6,7 +6,6 @@ import { useAuth } from '@/context/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/Card';
 import { Button } from '@/components/Button';
 import { Mail, User, Eye, EyeOff, AlertCircle } from 'lucide-react';
-import { AuthLayout } from '@/components/auth/AuthLayout';
 
 const registerSchema = z.object({
   name: z.string().max(100, 'Name must be at most 100 characters').optional(),
@@ -59,8 +58,7 @@ export default function Register() {
   };
 
   return (
-    <AuthLayout>
-      <Card variant="surface" className="p-8 md:p-10">
+    <Card variant="surface" className="p-8 md:p-10">
         <CardHeader className="pb-6 mb-4">
           <CardTitle className="text-2xl font-bold tracking-tight">Create an account</CardTitle>
           <CardDescription className="text-surface-muted">
@@ -226,6 +224,5 @@ export default function Register() {
           </p>
         </CardContent>
       </Card>
-    </AuthLayout>
   );
 }

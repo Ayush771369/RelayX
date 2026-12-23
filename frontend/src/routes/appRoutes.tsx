@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Outlet } from 'react-router-dom';
 import MainLayout from '@/layouts/MainLayout';
 import Overview from '@/pages/Overview';
 import Notifications from '@/pages/Notifications';
@@ -19,19 +19,32 @@ export const appRouter = createBrowserRouter([
     element: (
       <AuthProvider>
         <ApiKeyProvider>
-          <MainLayout />
+          <Outlet />
         </ApiKeyProvider>
       </AuthProvider>
     ),
     children: [
-      { index: true, element: <ProtectedRoute><Overview /></ProtectedRoute> },
-      { path: 'notifications', element: <ProtectedRoute><Notifications /></ProtectedRoute> },
-      { path: 'projects', element: <ProtectedRoute><Projects /></ProtectedRoute> },
-      { path: 'api-playground', element: <ProtectedRoute><ApiPlayground /></ProtectedRoute> },
-      { path: 'settings', element: <ProtectedRoute><Settings /></ProtectedRoute> },
+      // Protected routes — wrapped in MainLayout, require authentication
+      {
+        element: <ProtectedRoute><MainLayout /></ProtectedRoute>,
+        children: [
+          { index: true, element: <Overview /> },
+          { path: 'notifications', element: <Notifications /> },
+          { path: 'projects', element: <Projects /> },
+          { path: 'api-playground', element: <ApiPlayground /> },
+          { path: 'settings', element: <Settings /> },
+        ],
+      },
+      // Auth routes — independent layout, guest-only
+      {
+        element: <AuthLayout />,
+        children: [
+          { path: 'login', element: <GuestRoute><Login /></GuestRoute> },
+          { path: 'register', element: <GuestRoute><Register /></GuestRoute> },
+        ],
+      },
+      // Not found — no auth requirement
+      { path: '*', element: <NotFound /> },
     ],
   },
-  { path: '/login', element: <AuthLayout><GuestRoute><Login /></GuestRoute></AuthLayout> },
-  { path: '/register', element: <AuthLayout><GuestRoute><Register /></GuestRoute></AuthLayout> },
-  { path: '*', Component: NotFound },
 ]);
