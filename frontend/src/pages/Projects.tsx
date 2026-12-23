@@ -1,14 +1,68 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import * as z from 'zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/Card';
 import { Badge } from '@/components/Badge';
+import { Button } from '@/components/Button';
 import { Database } from 'lucide-react';
+import { api } from '@/lib/api';
 
-const MOCK_PROJECTS = [
-  { id: 'proj_001', name: 'Production API', status: 'ACTIVE', rateLimit: 1000, dailyQuota: 10000, notifications: 245 },
-  { id: 'proj_002', name: 'Staging Environment', status: 'ACTIVE', rateLimit: 100, dailyQuota: 1000, notifications: 12 },
-  { id: 'proj_003', name: 'Mobile App Backend', status: 'ACTIVE', rateLimit: 500, dailyQuota: 5000, notifications: 89 },
-];
+const createProjectSchema = z.object({ name: z.string().min(1, 'Project name is required') });
+
+type CreateProjectFormData = z.infer<typeof createProjectSchema>;
 
 export default function Projects() {
+  const navigate = useNavigate();
+  const [projects, setProjects] = useState<Array<{ id: string; name: string; status: string; rateLimit: number; dailyQuota: number; notifications: number }>>([]);
+  const [creating, setCreating] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  // Fetch projects from backend
+  useEffect(() => {
+    const fetchProjects = async () => {
+      try {
+        const response = await api.get('/projects');
+        setProjects(response.data.data);
+      } catch (err) {
+        const backendError = err as { response?: { data?: { message?: string } } };
+        setServerError(
+          backendError.response?.data?.message || 'Failed to fetch projects'
+        );
+      }
+    };
+    fetchProjects();
+  }, []);
+
+  const onSubmit = async (data: CreateProjectFormData) => {
+    setServerError(null);
+    setCreating(true);
+    try {
+      const response = await api.post('/projects', { name: data.name });
+      setProjects([response.data.data, ...projects]);
+      setCreating(false);
+      navigate('/', { replace: true });
+    } catch (err) {
+      const backendError = err as { response?: { data?: { message?: string } } };
+      setServerError(
+        backendError.response?.data?.message || 'Failed to create project'
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const form = useForm<CreateProjectFormData>({
+    defaultValues: { name: '' },
+    resolver: {
+      validate: async (values: CreateProjectFormData) => {
+        const result = schema.safeParse(values);
+        if (!result.success) return result.error.issues;
+        return [];
+      },
+    },
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -16,10 +70,33 @@ export default function Projects() {
           <h1 className="text-2xl font-bold tracking-tight">Projects</h1>
           <p className="text-muted">Manage your NotifyX projects and API keys.</p>
         </div>
+        <div>
+          <Button
+            variant="primary"
+            onClick={() => {
+              const result = form.trigger('submit');
+              if (result) form.handleSubmit(onSubmit)();
+            }}
+            disabled={creating}
+            isLoading={creating}
+            className="gap-2">
+            <span>Create project</span>
+          </Button>
+        </div>
       </div>
 
+      {serverError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 p-3 rounded-md bg-destructive-bg text-destructive-text text-sm border border-destructive"
+        >
+          <AlertCircle className="h-4 w-4 flex-shrink-0" />
+          <p>{serverError}</p>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {MOCK_PROJECTS.map((project) => (
+        {projects.map((project) => (
           <Card key={project.id}>
             <CardHeader className="flex-row items-start justify-between pb-4">
               <div>

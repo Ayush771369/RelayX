@@ -199,7 +199,7 @@ export default function Landing() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="flex items-start gap-3">
-                  <span className="flex-shrink-0 font-mono-brand text-accent font-bold">1</span>
+                  <span className="shrink-0 font-mono-brand text-accent font-bold">1</span>
                   <p className="text-[11px] text-foreground">
                     The provider is slow, so your request is slow.
                   </p>

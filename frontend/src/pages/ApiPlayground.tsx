@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/Card';
 import { Button } from '@/components/Button';
 import { cn } from '@/lib/utils';
 import { Code2, Send, ExternalLink, Mail, Phone, Smartphone, Link } from 'lucide-react';
+import { api, setAuthFailureHandler } from '@/lib/api';
 
 const CHANNELS = [
   { value: 'EMAIL', label: 'Email', icon: Mail, marker: '■' },
@@ -27,29 +28,103 @@ const TEMPLATE_SUBJECT: Record<string, string> = {
 
 const DEFAULT_BODY = JSON.stringify({ ttl: '15m', name: 'Maya' }, null, 2);
 
-type Stage = 'idle' | 'sending' | 'sent';
+type Stage = 'idle' | 'sending' | 'sent' | 'failed';
+
+interface NotificationResult {
+  id: string;
+  type: string;
+  status: string;
+  payload: {
+    recipient: string;
+    subject?: string;
+    body?: string;
+    ttl?: string;
+    message?: string;
+    title?: string;
+    url?: string;
+    event?: string;
+  };
+  ms: number;
+  json: string;
+}
 
 export default function ApiPlayground() {
   const [selectedChannel, setSelectedChannel] = useState<string>('EMAIL');
   const [recipient, setRecipient] = useState('maya@acme.dev');
   const [template, setTemplate] = useState('password_reset');
   const [body, setBody] = useState(DEFAULT_BODY);
-  const [apiKey, setApiKey] = useState('nx_test_…c41d');
+  const [apiKey, setApiKey] = useState('sk_live_…');
   const [stage, setStage] = useState<Stage>('idle');
-  const [result, setResult] = useState<{ status: number; ms: number; json: string } | null>(null);
+  const [result, setResult] = useState<NotificationResult | null>(null);
+
+  useEffect(() => {
+    const stored = localStorage.getItem('notifyx_access_token');
+    if (stored) {
+      setAuthFailureHandler(() => {
+        localStorage.removeItem('notifyx_access_token');
+        localStorage.removeItem('notifyx_refresh_token');
+      });
+    }
+  }, []);
+
+  type Payload = {
+  recipient: string;
+  subject?: string;
+  body?: string;
+  ttl?: string;
+  message?: string;
+  title?: string;
+  url?: string;
+  event?: string;
+};
+
+const buildPayload = (): Payload => {
+  const base: Payload = { recipient };
+  if (selectedChannel === 'EMAIL') {
+    base.subject = TEMPLATE_SUBJECT[template];
+    base.body = JSON.parse(body || '{}').body || JSON.parse(body || '{}').name || 'Notification';
+  } else if (selectedChannel === 'SMS') {
+    base.message = JSON.parse(body || '{}').body || 'Your NotifyX code';
+  } else if (selectedChannel === 'PUSH') {
+    base.title = JSON.parse(body || '{}').name || 'NotifyX';
+    base.body = JSON.parse(body || '{}').body || 'You have a new notification';
+  } else if (selectedChannel === 'WEBHOOK') {
+    base.url = JSON.parse(body || '{}').url || 'https://example.com/webhook';
+    base.event = JSON.parse(body || '{}').event || 'notification_sent';
+  }
+  return base;
+};
 
   const handleSend = async () => {
-    if (stage === 'sending') return;
+    if (stage === 'sending' || stage === 'failed') return;
     setStage('sending');
     setResult(null);
-    // Simulated request — no backend change in this refinement.
-    await new Promise((resolve) => setTimeout(resolve, 900));
-    setStage('sent');
-    setResult({
-      status: 202,
-      ms: 184,
-      json: JSON.stringify({ id: 'ntf_01HZ8K2F', status: 'PENDING' }, null, 2),
-    });
+    try {
+      const response = await api.post('/notifications', {
+        type: selectedChannel,
+        payload: buildPayload(),
+      }, {
+        headers: {
+          'x-api-key': apiKey,
+        },
+      });
+      setStage('sent');
+      setResult({
+        id: response.data.id,
+        type: response.data.type,
+        status: response.data.status,
+        payload: response.data.payload,
+      });
+    } catch (err) {
+      setStage('failed' as const);
+      const apiErr = err as { response?: { data?: { message?: string } } };
+      setResult({
+        id: '',
+        type: selectedChannel,
+        status: 'FAILED' as const,
+        payload: { recipient, error: apiErr.response?.data?.message || 'Send failed' },
+      });
+    }
   };
 
   let previewBody = 'Hi Maya, use the link below within 15 minutes.';
@@ -227,10 +302,10 @@ export default function ApiPlayground() {
                   <CardTitle className="text-sm font-bold text-accent">Result</CardTitle>
                 </div>
                 <div className="flex items-center gap-2 mb-3">
-                  <span className={`text-xs font-bold ${result.status >= 200 && result.status < 300 ? 'text-success' : 'text-destructive'}`}>
+                  <span className={`text-xs font-bold ${Number(result.status) >= 200 && Number(result.status) < 300 ? 'text-success' : 'text-destructive'}`}>
                     {result.status}
                   </span>
-                  <span className="text-xs font-mono text-surface-muted">· {result.status >= 200 && result.status < 300 ? 'Accepted' : 'Error'}</span>
+                  <span className="text-xs font-mono text-surface-muted">· {Number(result.status) >= 200 && Number(result.status) < 300 ? 'Accepted' : 'Error'}</span>
                   <span className="w-px h-3 bg-surface-2 mx-2" />
                   <span className="text-xs font-mono text-surface-muted">{result.ms} ms</span>
                 </div>

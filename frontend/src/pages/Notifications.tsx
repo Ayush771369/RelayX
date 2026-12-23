@@ -1,17 +1,10 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent } from '@/components/Card';
 import { Badge } from '@/components/Badge';
 import { Button } from '@/components/Button';
 import { cn } from '@/lib/utils';
 import { Mail, Phone, Smartphone, Link, Copy } from 'lucide-react';
-
-const MOCK_NOTIFICATIONS = [
-  { id: 'n_001', type: 'EMAIL', status: 'SENT', recipient: 'alice@example.com', subject: 'Welcome to NotifyX', createdAt: '2 min ago' },
-  { id: 'n_002', type: 'SMS', status: 'SENT', recipient: '+1 555-0100', subject: 'Verification code', createdAt: '15 min ago' },
-  { id: 'n_003', type: 'PUSH', status: 'PENDING', recipient: 'mobile_android_99', subject: 'New message', createdAt: '1 hour ago' },
-  { id: 'n_004', type: 'EMAIL', status: 'FAILED', recipient: 'bob@example.com', subject: 'Invoice #2024', createdAt: '3 hours ago' },
-  { id: 'n_005', type: 'WEBHOOK', status: 'SENT', recipient: 'https://api.example.com/hooks', subject: 'Order confirmed', createdAt: '5 hours ago' },
-];
+import { api } from '@/lib/api';
 
 const FILTERS = [
   { label: 'All', key: 'all' },
@@ -62,18 +55,33 @@ const STATUS_TEXT: Record<string, string> = {
 };
 
 export default function Notifications() {
+  const [notifications, setNotifications] = useState<Array<{ id: string; type: string; status: string; recipient: string; subject: string; createdAt: string }>>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>('all');
-  const notification = MOCK_NOTIFICATIONS.find((n) => n.id === selectedId);
+
+  // Fetch notifications from backend
+  useEffect(() => {
+    const fetchNotifications = async () => {
+      try {
+        const response = await api.get('/notifications');
+        setNotifications(response.data.data);
+      } catch (err) {
+        // Silently handle — shown elsewhere or via toast
+      }
+    };
+    fetchNotifications();
+  }, []);
+
+  const selectedNotification = notifications.find((n) => n.id === selectedId);
 
   const filtered = useMemo(() => {
-    return MOCK_NOTIFICATIONS.filter((n) => {
+    return notifications.filter((n) => {
       if (filter === 'all') return true;
       if (filter === 'failed') return n.status === 'FAILED';
-      if (filter === 'unknown') return n.status === 'PENDING' || n.status === 'UNKNOWN';
-      return n.type === filter.toUpperCase();
+      if (filter === 'unknown') return n.status === 'PENDING';
+      return n.type === filter;
     });
-  }, [filter]);
+  }, [notifications, filter]);
 
   return (
     <div className="space-y-6">
@@ -87,7 +95,7 @@ export default function Notifications() {
         </Button>
       </div>
 
-      {/* Status & channel filters — Concept 3 p.8 */}
+      {/* Status & channel filters */}
       <div className="flex flex-wrap gap-2">
         {FILTERS.map((f) => {
           const active = filter === f.key;
@@ -102,7 +110,7 @@ export default function Notifications() {
                   : 'border-border text-muted hover:text-foreground hover:bg-muted-bg'
               )}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${STATUS_MARKER[f.key.toUpperCase()] || 'bg-muted'}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${STATUS_MARKER[f.key.toUpperCase()]}`} />
               {f.label}
             </button>
           );
@@ -110,7 +118,7 @@ export default function Notifications() {
       </div>
 
       <div className="flex flex-col lg:flex-row gap-6">
-        {/* Dispatch list — marker based, Concept 3 p.8 */}
+        {/* Dispatch list */}
         <div className="flex-1 min-w-0">
           <Card>
             <CardContent className="p-0">
@@ -161,10 +169,10 @@ export default function Notifications() {
           </Card>
         </div>
 
-        {/* Notification inspector — dark surface */}
+        {/* Notification inspector */}
         <div className="w-[320px] flex-shrink-0">
           <Card variant="surface" padding="none" className="h-full flex flex-col">
-            {notification ? (
+            {selectedNotification ? (
               <>
                 <CardContent className="p-4 flex-shrink-0">
                   <div className="flex items-center gap-2 mb-3">
@@ -173,21 +181,21 @@ export default function Notifications() {
                   </div>
                   <div className="flex items-center gap-2 mb-3">
                     <Badge variant="default" className="text-[10px] px-2 py-0.5">
-                      {TYPE_LABEL[notification.type]}
+                      {TYPE_LABEL[selectedNotification.type]}
                     </Badge>
-                    <Badge variant="default" className={STATUS_BADGE[notification.status]}>
-                      {notification.status}
+                    <Badge variant="default" className={STATUS_BADGE[selectedNotification.status]}>
+                      {selectedNotification.status}
                     </Badge>
                   </div>
                   <div className="space-y-3">
                     <div className="flex items-start gap-3">
                       <div className="w-20 text-xs font-mono text-surface-muted">ID</div>
                       <div className="flex items-center gap-2">
-                        <div className="text-xs font-mono text-surface-foreground truncate">{notification.id}</div>
+                        <div className="text-xs font-mono text-surface-foreground truncate">{selectedNotification.id}</div>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            navigator.clipboard.writeText(notification.id);
+                            navigator.clipboard.writeText(selectedNotification.id);
                           }}
                           className="text-muted hover:text-accent transition-colors"
                           aria-label="Copy ID"
@@ -198,32 +206,32 @@ export default function Notifications() {
                     </div>
                     <div className="flex items-start gap-3">
                       <div className="w-20 text-xs font-mono text-surface-muted">Type</div>
-                      <div className="text-xs font-mono text-surface-foreground">{notification.type}</div>
+                      <div className="text-xs font-mono text-surface-foreground">{selectedNotification.type}</div>
                     </div>
                     <div className="flex items-start gap-3">
                       <div className="w-20 text-xs font-mono text-surface-muted">Status</div>
-                      <span className={`text-xs font-mono font-bold ${STATUS_TEXT[notification.status]}`}>
-                        {notification.status}
+                      <span className={`text-xs font-mono font-bold ${STATUS_TEXT[selectedNotification.status]}`}>
+                        {selectedNotification.status}
                       </span>
                     </div>
                     <div className="flex items-start gap-3">
                       <div className="w-20 text-xs font-mono text-surface-muted">Recipient</div>
-                      <div className="text-xs text-surface-foreground truncate">{notification.recipient}</div>
+                      <div className="text-xs text-surface-foreground truncate">{selectedNotification.recipient}</div>
                     </div>
                     <div className="flex items-start gap-3">
                       <div className="w-20 text-xs font-mono text-surface-muted">Subject</div>
-                      <div className="text-xs text-surface-foreground truncate">{notification.subject}</div>
+                      <div className="text-xs text-surface-foreground truncate">{selectedNotification.subject}</div>
                     </div>
                     <div className="flex items-start gap-3">
                       <div className="w-20 text-xs font-mono text-surface-muted">Created</div>
-                      <div className="text-xs text-surface-foreground">{notification.createdAt}</div>
+                      <div className="text-xs text-surface-foreground">{selectedNotification.createdAt}</div>
                     </div>
                   </div>
 
                   <div className="mt-4">
                     <h3 className="text-xs font-bold text-surface-muted tracking-wider mb-3">Timeline</h3>
                     <div className="space-y-4">
-                      {['Created', 'Processing', notification.status].map((event, i) => {
+                      {['Created', 'Processing', selectedNotification.status].map((event, i) => {
                         const isCurrent = i === 2;
                         const isComplete = i < 2;
                         return (
@@ -240,7 +248,7 @@ export default function Notifications() {
                             <div className={`text-xs ${isCurrent ? 'text-accent font-bold' : 'text-surface-foreground'}`}>
                               {event}
                             </div>
-                            <div className="text-xs text-surface-muted">{'—'}</div>
+                            <div className="text-xs text-surface-muted">—</div>
                           </div>
                         );
                       })}
