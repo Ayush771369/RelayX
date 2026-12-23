@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/Card';
@@ -14,7 +13,6 @@ const createProjectSchema = z.object({ name: z.string().min(1, 'Project name is 
 type CreateProjectFormData = z.infer<typeof createProjectSchema>;
 
 export default function Projects() {
-  const navigate = useNavigate();
   const [projects, setProjects] = useState<Array<{ id: string; name: string; status: string; rateLimit: number; dailyQuota: number; notifications: number }>>([]);
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -46,7 +44,6 @@ export default function Projects() {
       const response = await api.post('/projects', { name: data.name });
       setProjects([response.data.data, ...projects]);
       setCreating(false);
-      navigate('/', { replace: true });
     } catch (err) {
       const backendError = err as { response?: { data?: { message?: string } } };
       setServerError(
