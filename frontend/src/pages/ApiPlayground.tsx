@@ -221,7 +221,7 @@ export default function ApiPlayground() {
         <Card variant="surface" padding="none" className="h-full flex flex-col">
           {stage === 'sent' && result ? (
             <>
-              <CardContent className="p-4 flex-shrink-0">
+              <CardContent className="p-4 shrink-0">
                 <div className="flex items-center gap-2 mb-3">
                   <span className="h-1 w-3 bg-accent rounded" />
                   <CardTitle className="text-sm font-bold text-accent">Result</CardTitle>
@@ -249,7 +249,7 @@ export default function ApiPlayground() {
                   </div>
                 </div>
               </CardContent>
-              <div className="p-4 border-t border-surface-2 flex-shrink-0">
+              <div className="p-4 border-t border-surface-2 shrink-0">
                 <Button variant="secondary" size="sm" className="bg-surface-2 text-surface-foreground border border-surface-2 hover:bg-surface" onClick={() => { setStage('idle'); setResult(null); }}>
                   Send another
                 </Button>
@@ -257,7 +257,7 @@ export default function ApiPlayground() {
             </>
           ) : (
             <>
-              <CardContent className="p-4 flex-shrink-0">
+              <CardContent className="p-4 shrink-0">
                 <div className="flex items-center gap-2 mb-3">
                   <span className="h-1 w-3 bg-accent rounded" />
                   <CardTitle className="text-sm font-bold text-accent">Response</CardTitle>
@@ -284,7 +284,7 @@ export default function ApiPlayground() {
                   <code className="font-mono text-xs text-surface-foreground">// Result will appear here</code>
                 </div>
               </CardContent>
-              <div className="p-4 border-t border-surface-2 flex-shrink-0">
+              <div className="p-4 border-t border-surface-2 shrink-0">
                 <Button variant="primary" size="sm" onClick={handleSend}>
                   {stage === 'sending' ? 'Sending…' : 'Send test notification →'}
                 </Button>
