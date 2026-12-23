@@ -16,11 +16,11 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: '/', label: 'Overview', icon: LayoutDashboard },
-  { href: '/notifications', label: 'Notifications', icon: Mail },
-  { href: '/projects', label: 'Projects', icon: LayoutList },
-  { href: '/api-playground', label: 'API Playground', icon: Code2 },
-  { href: '/settings', label: 'Settings', icon: SettingsIcon },
+  { href: '/app', label: 'Overview', icon: LayoutDashboard },
+  { href: '/app/notifications', label: 'Notifications', icon: Mail },
+  { href: '/app/projects', label: 'Projects', icon: LayoutList },
+  { href: '/app/api-playground', label: 'API Playground', icon: Code2 },
+  { href: '/app/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
 export interface SidebarProps {
@@ -86,8 +86,8 @@ export function Sidebar({ isCollapsed = false, onToggle }: SidebarProps) {
 
       <div className="p-3 border-t border-border">
         <Link
-          to="/api-playground"
-          onClick={() => navigate('/api-playground')}
+          to="/app/api-playground"
+          onClick={() => navigate('/app/api-playground')}
           className="flex items-center gap-3 w-full rounded-md px-3 py-2.5 text-sm font-medium transition-colors text-accent hover:bg-accent-bg"
         >
           <Code2 className="h-5 w-5" />

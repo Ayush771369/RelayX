@@ -105,7 +105,7 @@ export default function Overview() {
               Review the deliveries below that require attention.
             </CardDescription>
             <div className="mt-6">
-              <Button variant="primary" size="sm" href="/notifications">
+              <Button variant="primary" size="sm" href="/app/notifications">
                 Review deliveries
               </Button>
             </div>

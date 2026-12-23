@@ -10,11 +10,11 @@ interface TopNavProps {
 }
 
 const NAV_ITEMS = [
-  { href: '/', label: 'Overview' },
-  { href: '/notifications', label: 'Notifications' },
-  { href: '/projects', label: 'Projects' },
-  { href: '/api-playground', label: 'API Playground' },
-  { href: '/settings', label: 'Settings' },
+  { href: '/app', label: 'Overview' },
+  { href: '/app/notifications', label: 'Notifications' },
+  { href: '/app/projects', label: 'Projects' },
+  { href: '/app/api-playground', label: 'API Playground' },
+  { href: '/app/settings', label: 'Settings' },
 ];
 
 export function TopNav({ onMenuClick, user, onLogout }: TopNavProps) {
