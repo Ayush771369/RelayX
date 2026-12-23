@@ -5,19 +5,24 @@ import Notifications from '@/pages/Notifications';
 import Projects from '@/pages/Projects';
 import ApiPlayground from '@/pages/ApiPlayground';
 import Settings from '@/pages/Settings';
+import Login from '@/pages/Login';
+import Register from '@/pages/Register';
 import NotFound from '@/pages/NotFound';
+import { ProtectedRoute, GuestRoute } from '@/components/auth/RouteGuard';
 
 export const appRouter = createBrowserRouter([
   {
     path: '/',
     Component: MainLayout,
     children: [
-      { index: true, Component: Overview },
-      { path: 'notifications', Component: Notifications },
-      { path: 'projects', Component: Projects },
-      { path: 'api-playground', Component: ApiPlayground },
-      { path: 'settings', Component: Settings },
-      { path: '*', Component: NotFound },
+      { index: true, element: <ProtectedRoute><Overview /></ProtectedRoute> },
+      { path: 'notifications', element: <ProtectedRoute><Notifications /></ProtectedRoute> },
+      { path: 'projects', element: <ProtectedRoute><Projects /></ProtectedRoute> },
+      { path: 'api-playground', element: <ProtectedRoute><ApiPlayground /></ProtectedRoute> },
+      { path: 'settings', element: <ProtectedRoute><Settings /></ProtectedRoute> },
     ],
   },
+  { path: '/login', element: <GuestRoute><Login /></GuestRoute> },
+  { path: '/register', element: <GuestRoute><Register /></GuestRoute> },
+  { path: '*', Component: NotFound },
 ]);
