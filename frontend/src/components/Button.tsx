@@ -19,7 +19,7 @@ export const Button = forwardRef<HTMLAnchorElement, ButtonProps>(
       secondary:
         'bg-muted-bg text-foreground border border-border focus:ring-accent hover:bg-accent-bg active:bg-accent-hover active:scale-[0.98]',
       ghost:
-        'text-muted hover:bg-muted-bg focus:ring-accent active:bg-muted-bg active:scale-[0.98]',
+        'text-current hover:bg-muted-bg focus:ring-accent active:bg-muted-bg active:scale-[0.98]',
       danger:
         'bg-destructive-bg text-destructive-text border border-destructive focus:ring-destructive hover:bg-destructive/50 active:bg-destructive/30 active:scale-[0.98]',
     };

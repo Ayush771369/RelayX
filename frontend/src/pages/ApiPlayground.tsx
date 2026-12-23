@@ -250,7 +250,7 @@ export default function ApiPlayground() {
                 </div>
               </CardContent>
               <div className="p-4 border-t border-surface-2 flex-shrink-0">
-                <Button variant="secondary" size="sm" onClick={() => { setStage('idle'); setResult(null); }}>
+                <Button variant="secondary" size="sm" className="bg-surface-2 text-surface-foreground border border-surface-2 hover:bg-surface" onClick={() => { setStage('idle'); setResult(null); }}>
                   Send another
                 </Button>
               </div>
@@ -288,7 +288,7 @@ export default function ApiPlayground() {
                 <Button variant="primary" size="sm" onClick={handleSend}>
                   {stage === 'sending' ? 'Sending…' : 'Send test notification →'}
                 </Button>
-                <Button variant="secondary" size="sm" href="#" target="_blank" rel="noopener noreferrer">
+                <Button variant="secondary" size="sm" className="bg-surface-2 text-surface-foreground border border-surface-2 hover:bg-surface" href="#" target="_blank" rel="noopener noreferrer">
                   <ExternalLink className="mr-2 h-3 w-3" /> View API docs
                 </Button>
               </div>
