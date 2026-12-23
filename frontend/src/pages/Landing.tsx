@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Button } from '@/components/Button';
 import { RefreshCw } from 'lucide-react';
@@ -22,10 +22,16 @@ export default function Landing() {
   // Redirect already-authenticated visitors to the dashboard
   const hasToken =
     typeof window !== 'undefined' && !!localStorage.getItem('notifyx_access_token');
-  if (hasToken) {
-    navigate('/app', { replace: true });
-    return null;
-  }
+
+  // Perform navigation in an effect, not during render, to avoid
+  // side effects during the render phase which can corrupt React Router state.
+  useEffect(() => {
+    if (hasToken) {
+      navigate('/app', { replace: true });
+    }
+  }, [hasToken, navigate]);
+
+  if (hasToken) return null;
 
   const handleSendExample = () => {
     setStage('sending');
@@ -47,7 +53,7 @@ export default function Landing() {
           <div className="flex items-center gap-2">
             <span className="font-condensed text-xl font-bold tracking-tighter">NotifyX</span>
           </div>
-          <nav className="flex items-center gap-8 text-sm font-medium hidden md:flex">
+          <nav className="items-center gap-8 text-sm font-medium hidden md:flex">
             {NAV_LINKS.map((link) => (
               <span key={link.label} className="relative">
                 {link.external ? (
@@ -199,25 +205,25 @@ export default function Landing() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="flex items-start gap-3">
-                  <span className="flex-shrink-0 font-mono-brand text-accent font-bold">1</span>
+                  <span className="shrink-0 font-mono-brand text-accent font-bold">1</span>
                   <p className="text-[11px] text-foreground">
                     The provider is slow, so your request is slow.
                   </p>
                 </div>
                 <div className="flex items-start gap-3">
-                  <span className="flex-shrink-0 font-mono-brand text-accent font-bold">2</span>
+                  <span className="shrink-0 font-mono-brand text-accent font-bold">2</span>
                   <p className="text-[11px] text-foreground">
                     The app can crash after saving, before sending.
                   </p>
                 </div>
                 <div className="flex items-start gap-3 mt-4">
-                  <span className="flex-shrink-0 font-mono-brand text-accent font-bold">3</span>
+                  <span className="shrink-0 font-mono-brand text-accent font-bold">3</span>
                   <p className="text-[11px] text-foreground">
                     A temporary failure needs retry handling.
                   </p>
                 </div>
                 <div className="flex items-start gap-3 mt-4">
-                  <span className="flex-shrink-0 font-mono-brand text-accent font-bold">4</span>
+                  <span className="shrink-0 font-mono-brand text-accent font-bold">4</span>
                   <p className="text-[11px] text-foreground">
                     A timeout can leave the outcome uncertain.
                   </p>
@@ -301,25 +307,25 @@ export default function Landing() {
             {/* Numbered answers */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="flex items-start gap-3">
-                <span className="flex-shrink-0 font-mono-brand text-accent font-bold">1</span>
+                <span className="shrink-0 font-mono-brand text-accent font-bold">1</span>
                 <p className="text-[11px] text-foreground">
                   API accepts immediately — provider slowness never blocks your request.
                 </p>
               </div>
               <div className="flex items-start gap-3">
-                <span className="flex-shrink-0 font-mono-brand text-accent font-bold">2</span>
+                <span className="shrink-0 font-mono-brand text-accent font-bold">2</span>
                 <p className="text-[11px] text-foreground">
                   Notification is durably recorded before any crash can lose it.
                 </p>
               </div>
               <div className="flex items-start gap-3 mt-4">
-                <span className="flex-shrink-0 font-mono-brand text-accent font-bold">3</span>
+                <span className="shrink-0 font-mono-brand text-accent font-bold">3</span>
                 <p className="text-[11px] text-foreground">
                   Worker retries on temporary failures, bounded by policy.
                 </p>
               </div>
               <div className="flex items-start gap-3 mt-4">
-                <span className="flex-shrink-0 font-mono-brand text-accent font-bold">4</span>
+                <span className="shrink-0 font-mono-brand text-accent font-bold">4</span>
                 <p className="text-[11px] text-foreground">
                   Ambiguous outcomes become DELIVERY_UNKNOWN, never guesswork.
                 </p>
@@ -355,7 +361,7 @@ export default function Landing() {
                         onClick={() => setSelectedId(n.id)}
                         className={`flex items-center gap-3 px-3 py-2.5 rounded-sm text-sm cursor-pointer transition-colors ${
                           selectedId === n.id
-                            ? 'bg-accent-bg border-l-2 border-accent pl-[calc(1rem-2px)]'
+                            ? 'bg-accent-bg border-l-2 border-accent pl-3.5'
                             : 'hover:bg-[#f5f5f3]'
                         }`}
                       >
@@ -536,7 +542,7 @@ attempts: 1`}
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
                     <div className="md:col-span-3">
                       <div className="flex items-start gap-4">
-                        <span className="flex-shrink-0 w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center font-mono-brand text-xs font-bold">
+                        <span className="shrink-0 w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center font-mono-brand text-xs font-bold">
                           {step.num}
                         </span>
                         <div>
@@ -577,21 +583,21 @@ attempts: 1`}
             </h2>
             <div className="space-y-6 bg-[#f5f5f3] border border-border rounded-sm p-6">
               <div className="flex gap-4">
-                <span className="flex-shrink-0 font-mono-brand text-[11px] text-accent font-bold">SENT</span>
+                <span className="shrink-0 font-mono-brand text-[11px] text-accent font-bold">SENT</span>
                 <p className="text-[11px] text-foreground">
                   The provider accepted the request. It does not mean the recipient read it,
                   opened it, or clicked it.
                 </p>
               </div>
               <div className="flex gap-4">
-                <span className="flex-shrink-0 font-mono-brand text-[11px] text-accent font-bold">DELIVERY_UNKNOWN</span>
+                <span className="shrink-0 font-mono-brand text-[11px] text-accent font-bold">DELIVERY_UNKNOWN</span>
                 <p className="text-[11px] text-foreground">
                   The outcome was ambiguous — the provider could not confirm success or failure.
                   NotifyX records this plainly rather than guessing.
                 </p>
               </div>
               <div className="flex gap-4">
-                <span className="flex-shrink-0 font-mono-brand text-[11px] text-accent font-bold">Retries</span>
+                <span className="shrink-0 font-mono-brand text-[11px] text-accent font-bold">Retries</span>
                 <p className="text-[11px] text-foreground">
                   Retries are bounded and depend on the outcome classification and your
                   configured policy. They do not continue forever.
