@@ -59,8 +59,8 @@ model Project {
 
 model APIKey {
   Id        String       @id @default(uuid())
-  key       String       @unique
-  keyHash   String?      @unique
+  key       String?      @unique
+  keyHash   String       @unique
   projectId String
   project   Project      @relation(fields: [projectId], references: [Id])
   createdAt DateTime     @default(now())
