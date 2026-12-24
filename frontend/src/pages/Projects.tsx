@@ -13,7 +13,7 @@ const createProjectSchema = z.object({ name: z.string().min(1, 'Project name is 
 type CreateProjectFormData = z.infer<typeof createProjectSchema>;
 
 export default function Projects() {
-  const [projects, setProjects] = useState<Array<{ id: string; name: string; status: string; rateLimit: number; dailyQuota: number; notifications: number }>>([]);
+  const [projects, setProjects] = useState<Array<{ Id: string; name: string; status: string; rateLimit: number; dailyQuota: number }>>([]);
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -102,11 +102,11 @@ export default function Projects() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {projects.map((project) => (
-          <Card key={project.id}>
+          <Card key={project.Id}>
             <CardHeader className="flex-row items-start justify-between pb-4">
               <div>
                 <CardTitle>{project.name}</CardTitle>
-                <CardDescription className="text-xs">{project.id}</CardDescription>
+                <CardDescription className="text-xs">{project.Id}</CardDescription>
               </div>
               <Badge variant="accent">{project.status}</Badge>
             </CardHeader>
@@ -119,10 +119,6 @@ export default function Projects() {
                 <div>
                   <p className="text-xs text-muted">Daily Quota</p>
                   <p className="text-sm font-medium">{project.dailyQuota}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted">Notifications</p>
-                  <p className="text-sm font-medium">{project.notifications}</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted">Last 24h</p>

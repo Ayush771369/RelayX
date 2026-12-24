@@ -4,6 +4,7 @@ import { Button } from '@/components/Button';
 import { cn } from '@/lib/utils';
 import { Code2, Send, ExternalLink, Mail, Phone, Smartphone, Link } from 'lucide-react';
 import { api, setAuthFailureHandler } from '@/lib/api';
+import { useApiKey } from '@/context/ApiKeyContext';
 
 const CHANNELS = [
   { value: 'EMAIL', label: 'Email', icon: Mail, marker: '■' },
@@ -53,7 +54,7 @@ export default function ApiPlayground() {
   const [recipient, setRecipient] = useState('maya@acme.dev');
   const [template, setTemplate] = useState('password_reset');
   const [body, setBody] = useState(DEFAULT_BODY);
-  const [apiKey, setApiKey] = useState('sk_live_…');
+  const { apiKey, setApiKey } = useApiKey();
   const [stage, setStage] = useState<Stage>('idle');
   const [result, setResult] = useState<NotificationResult | null>(null);
 
@@ -76,30 +77,48 @@ export default function ApiPlayground() {
   title?: string;
   url?: string;
   event?: string;
+  deviceId?: string;
+  data?: any;
 };
 
 const buildPayload = (): Payload => {
+  const parsed = JSON.parse(body || '{}');
   const base: Payload = { to: recipient };
   if (selectedChannel === 'EMAIL') {
     base.subject = TEMPLATE_SUBJECT[template];
-    base.body = JSON.parse(body || '{}').body || JSON.parse(body || '{}').name || 'Notification';
+    base.body = parsed.body || parsed.name || 'Notification';
   } else if (selectedChannel === 'SMS') {
-    base.message = JSON.parse(body || '{}').body || 'Your NotifyX code';
+    base.message = parsed.body || 'Your NotifyX code';
   } else if (selectedChannel === 'PUSH') {
-    base.title = JSON.parse(body || '{}').name || 'NotifyX';
-    base.body = JSON.parse(body || '{}').body || 'You have a new notification';
+    base.deviceId = recipient;
+    base.message = parsed.body || 'You have a new notification';
+    base.title = parsed.name || 'NotifyX';
   } else if (selectedChannel === 'WEBHOOK') {
-    base.url = JSON.parse(body || '{}').url || 'https://example.com/webhook';
-    base.event = JSON.parse(body || '{}').event || 'notification_sent';
+    base.url = parsed.url || 'https://example.com/webhook';
+    base.event = parsed.event || 'notification_sent';
+    base.data = parsed;
   }
   return base;
 };
 
   const handleSend = async () => {
     if (stage === 'sending' || stage === 'failed') return;
+    if (!apiKey) {
+      setStage('failed' as const);
+      setResult({
+        id: '',
+        type: selectedChannel,
+        status: 'FAILED' as const,
+        payload: { recipient } as const,
+        json: 'No API key configured. Generate one in Settings first.',
+        ms: 0,
+      } as NotificationResult);
+      return;
+    }
     setStage('sending');
     setResult(null);
     try {
+      const start = Date.now();
       const response = await api.post('/notifications', {
         type: selectedChannel,
         payload: buildPayload(),
@@ -108,14 +127,16 @@ const buildPayload = (): Payload => {
           'x-api-key': apiKey,
         },
       });
+      const duration = Date.now() - start;
+      const notification = response.data.data;
       setStage('sent');
       setResult({
-        id: response.data.id,
-        type: response.data.type,
-        status: response.data.status,
-        payload: response.data.payload,
-        ms: response.data.ms,
-        json: response.data.json,
+        id: notification.id,
+        type: notification.type,
+        status: notification.status,
+        payload: notification.payload,
+        ms: duration,
+        json: JSON.stringify(notification, null, 2),
       } as NotificationResult);
     } catch (err) {
       setStage('failed' as const);
@@ -242,7 +263,7 @@ const buildPayload = (): Payload => {
                     <input
                       type="text"
                       placeholder="sk_live_..."
-                      value={apiKey}
+                      value={apiKey || ''}
                       onChange={(e) => setApiKey(e.target.value)}
                       className="px-3 py-2 bg-muted-bg border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-accent"
                     />

@@ -55,6 +55,20 @@ const STATUS_TEXT: Record<string, string> = {
   PROCESSING: 'text-accent',
 };
 
+const extractRecipient = (n: any): string => {
+  const p = n.payload || {};
+  if (n.type === 'PUSH') return p.deviceId || '';
+  if (n.type === 'WEBHOOK') return p.url || '';
+  return p.to || '';
+};
+
+const extractSubject = (n: any): string => {
+  const p = n.payload || {};
+  if (n.type === 'EMAIL') return p.subject || '';
+  if (n.type === 'WEBHOOK') return p.event || '';
+  return p.message || '';
+};
+
 export default function Notifications() {
   const [notifications, setNotifications] = useState<Array<{ id: string; type: string; status: string; recipient: string; subject: string; createdAt: string }>>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -68,8 +82,27 @@ export default function Notifications() {
       setLoading(true);
       setServerError(null);
       try {
-        const response = await api.get('/notifications');
-        setNotifications(response.data.data);
+        const params: Record<string, string> = {};
+        if (filter !== 'all') {
+          const isStatusFilter = filter === 'failed' || filter === 'unknown';
+          if (isStatusFilter) {
+            params.status = filter === 'unknown' ? 'DELIVERY_UNKNOWN' : 'FAILED';
+          } else {
+            params.type = filter.toUpperCase();
+          }
+        }
+        const response = await api.get('/notifications', { params });
+        const raw = response.data.data;
+        setNotifications(
+          raw.map((n: any) => ({
+            id: n.id,
+            type: n.type,
+            status: n.status,
+            recipient: extractRecipient(n),
+            subject: extractSubject(n),
+            createdAt: n.createdAt,
+          }))
+        );
       } catch (err) {
         const backendError = err as { response?: { data?: { message?: string } } };
         setServerError(
@@ -80,7 +113,7 @@ export default function Notifications() {
       }
     };
     fetchNotifications();
-  }, []);
+  }, [filter]);
 
   const selectedNotification = notifications.find((n) => n.id === selectedId);
 
@@ -88,7 +121,7 @@ export default function Notifications() {
     return notifications.filter((n) => {
       if (filter === 'all') return true;
       if (filter === 'failed') return n.status === 'FAILED';
-      if (filter === 'unknown') return n.status === 'PENDING';
+      if (filter === 'unknown') return n.status === 'DELIVERY_UNKNOWN';
       return n.type === filter;
     });
   }, [notifications, filter]);

@@ -9,10 +9,13 @@ const createNotificationController = async (req, res, next) => {
     try {
         const project = req.project; // Assume project is attached to req
         const body = req.body;
-        const notification = await createNotification(project, body);
+        const result = await createNotification(project, body);
 
-        // create db record if valid notification
-        return res.status(201).json(notification);
+        return res.status(201).json({
+            success: true,
+            data: result.notification,
+            message: 'Notification created successfully',
+        });
     } catch (error) {
         next(error);
     }
