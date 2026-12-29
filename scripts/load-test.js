@@ -1,124 +1,134 @@
+// scripts/load-test.js
+// Load/latency test for POST /api/notifications (API ingestion path).
+//
+// Measures end-to-end HTTP ingestion latency (time to 201 response) under
+// controlled concurrency, reporting P50/P95/P99. No provider calls, Redis
+// rate-limiting, or DB writes are skipped — this exercises the real sync path.
+//
+// Usage:
+//   API_KEY=sk_live_<64 hex> node scripts/load-test.js [URL] [CONCURRENCY] [TOTAL]
+//
+// Example:
+//   API_KEY=sk_live_abc... node scripts/load-test.js http://localhost:8000/api/notifications 50 500
+//
+// Exit code: 0 if P95 < 150ms, 1 otherwise (CI-friendly gate).
 
-import { performance } from 'node:perf_hooks';
+import http from 'http';
 
-const API_URL = process.env.API_URL || 'http://localhost:3000/api/notifications';
+const URL = process.argv[2] || 'http://localhost:8000/api/notifications';
+const CONCURRENCY = Number(process.argv[3] || 50);
+const TOTAL = Number(process.argv[4] || 500);
+const P95_TARGET_MS = 150;
+
 const API_KEY = process.env.API_KEY;
-
-const COUNT = Number(process.env.COUNT || 10);
-const RATE = Number(process.env.RATE || 2); // requests per second
-
 if (!API_KEY) {
-    throw new Error('Missing API_KEY environment variable');
+  console.error('ERROR: set API_KEY=sk_live_<64 hex> in the environment');
+  process.exit(2);
 }
 
-if (!Number.isInteger(COUNT) || COUNT <= 0 ||
-    !Number.isFinite(RATE) || RATE <= 0) {
-    throw new Error('COUNT and RATE must be positive numbers');
-}
+const payload = JSON.stringify({
+  type: 'EMAIL',
+  payload: { to: 'loadtest@example.com', subject: 'Load test', body: 'hello' }
+});
 
-const results = [];
-
-const sleep = (ms) =>
-    new Promise((resolve) => setTimeout(resolve, ms));
-
-const percentile = (values, p) => {
-    if (values.length === 0) return 0;
-
-    const sorted = [...values].sort((a, b) => a - b);
-    const index = Math.ceil((p / 100) * sorted.length) - 1;
-
-    return sorted[Math.max(0, index)];
+const urlMatch = URL.match(/^(?:https?:\/\/)?([^:/]+)(?::(\d+))?(?:\/[^?]*)?$/);
+const hostname = urlMatch ? urlMatch[1] : 'localhost';
+const port = urlMatch && urlMatch[2] ? Number(urlMatch[2]) : 8000;
+const pathname = '/api/notifications';
+const reqOptions = {
+  hostname,
+  port,
+  path: pathname,
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'x-api-key': API_KEY,
+    'Content-Length': Buffer.byteLength(payload),
+  },
 };
 
-async function sendNotification(index) {
-    const payload = {
-        type: 'EMAIL',
-        payload: {
-            to: `loadtest-${index}@example.com`,
-            subject: `NotifyX Load Test #${index}`,
-            body: `This is load test notification ${index}.`,
-        },
-    };
+let completed = 0;
+let failures = 0;
+const latencies = [];
+let done = false;
+let started = 0;
+let inFlight = 0;
 
-    const start = performance.now();
+function percentile(sorted, p) {
+  const idx = Math.ceil((p / 100) * sorted.length) - 1;
+  return sorted[Math.max(0, Math.min(idx, sorted.length - 1))];
+}
 
-    try {
-        const response = await fetch(API_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'x-api-key': API_KEY,
-            },
-            body: JSON.stringify(payload),
-        });
-
-        const latency = performance.now() - start;
-
-        results.push({
-            index,
-            status: response.status,
-            latency,
-            success: response.status === 201,
-        });
-
-        if (!response.ok) {
-            const body = await response.text();
-            console.error(`Request ${index} failed: HTTP ${response.status}`, body);
+function sendOne() {
+  const start = process.hrtime.bigint();
+  const req = http.request(reqOptions, (res) => {
+    const end = process.hrtime.bigint();
+    const ms = Number(end - start) / 1e6;
+    let body = '';
+    res.on('data', (chunk) => { body += chunk; });
+    res.on('end', () => {
+      completed++;
+      inFlight--;
+      if (res.statusCode === 201) {
+        latencies.push(ms);
+      } else {
+        failures++;
+        if (process.env.DEBUG) {
+          console.log(`  non-201: ${res.statusCode} ${body.slice(0, 200)}`);
         }
-    } catch (error) {
-        results.push({
-            index,
-            status: 'NETWORK_ERROR',
-            latency: performance.now() - start,
-            success: false,
-        });
-
-        console.error(`Request ${index} error:`, error.message);
-    }
+      }
+      pump();
+    });
+  });
+  req.on('error', () => {
+    completed++;
+    inFlight--;
+    failures++;
+    pump();
+  });
+  req.write(payload);
+  req.end();
 }
 
-async function runLoadTest() {
-    console.log('\nNotifyX EMAIL Load Test');
-    console.log(`Endpoint: ${API_URL}`);
-    console.log(`Requests: ${COUNT}`);
-    console.log(`Rate: ${RATE} requests/second\n`);
-
-    const testStart = performance.now();
-    const interval = 1000 / RATE;
-
-    // Schedule requests at a fixed arrival rate.
-    const requests = [];
-
-    for (let i = 0; i < COUNT; i++) {
-        const scheduledTime = testStart + i * interval;
-        const delay = scheduledTime - performance.now();
-
-        if (delay > 0) await sleep(delay);
-
-        requests.push(sendNotification(i + 1));
-    }
-
-    await Promise.all(requests);
-
-    const totalDuration = (performance.now() - testStart) / 1000;
-    const latencies = results.map((r) => r.latency);
-    const successful = results.filter((r) => r.success).length;
-    const failed = results.length - successful;
-
-    console.log('\n========== RESULTS ==========');
-    console.log(`Attempted: ${results.length}`);
-    console.log(`HTTP 201: ${successful}`);
-    console.log(`Failed: ${failed}`);
-    console.log(`Duration: ${totalDuration.toFixed(2)} seconds`);
-    console.log(`Throughput: ${(results.length / totalDuration).toFixed(2)} requests/sec`);
-    console.log(`Average latency: ${(latencies.reduce((a, b) => a + b, 0) / (latencies.length || 1)).toFixed(2)} ms`);
-    console.log(`P50 latency: ${percentile(latencies, 50).toFixed(2)} ms`);
-    console.log(`P95 latency: ${percentile(latencies, 95).toFixed(2)} ms`);
-    console.log(`P99 latency: ${percentile(latencies, 99).toFixed(2)} ms`);
-    console.log('=============================\n');
+function pump() {
+  if (done) return;
+  while (started < TOTAL && inFlight < CONCURRENCY) {
+    started++;
+    inFlight++;
+    sendOne();
+  }
+  if (completed >= TOTAL) {
+    done = true;
+    report();
+  }
 }
 
-runLoadTest().catch((error) => {
-    console.error('Load test failed:', error);
-    process.exitCode = 1;
-});
+function report() {
+  latencies.sort((a, b) => a - b);
+  const count = latencies.length;
+  const p50 = percentile(latencies, 50);
+  const p95 = percentile(latencies, 95);
+  const p99 = percentile(latencies, 99);
+  const max = latencies[count - 1] || 0;
+  const avg = count ? (latencies.reduce((a, b) => a + b, 0) / count) : 0;
+
+  console.log('\nLoad test results — POST /api/notifications');
+  console.log('--------------------------------------------');
+  console.log(`URL:           ${URL}`);
+  console.log(`Concurrency:   ${CONCURRENCY}`);
+  console.log(`Total:         ${TOTAL}`);
+  console.log(`Completed:     ${completed}`);
+  console.log(`Failures:      ${failures}`);
+  console.log(`Avg latency:   ${avg.toFixed(2)} ms`);
+  console.log(`P50 latency:   ${p50.toFixed(2)} ms`);
+  console.log(`P95 latency:   ${p95.toFixed(2)} ms`);
+  console.log(`P99 latency:   ${p99.toFixed(2)} ms`);
+  console.log(`Max latency:   ${max.toFixed(2)} ms`);
+  console.log(`P95 target:    ${P95_TARGET_MS} ms`);
+  console.log(`P95 status:    ${p95 < P95_TARGET_MS ? 'PASS' : 'FAIL'}`);
+  console.log('--------------------------------------------\n');
+
+  process.exit(p95 < P95_TARGET_MS ? 0 : 1);
+}
+
+pump();
