@@ -2,6 +2,7 @@
 import { createApiKey, rotateApiKey } from '../services/apikey.service.js';
 import { prisma } from '../config/prisma.client.js';
 import { AppError } from '../utils/appError.js';
+import { invalidateApiKeyCache } from '../middlewares/apiKey.middleware.js';
 
 const generateApiKey = async (req, res, next) => {
     try {
@@ -98,7 +99,7 @@ const revokeApiKeyController = async (req, res, next) => {
         // Find API key belonging to this project
         const apiKey = await prisma.aPIKey.findFirst({
             where: { Id: apiKeyId, projectId },
-            select: { Id: true, status: true, key: true, createdAt: true, updatedAt: true },
+            select: { Id: true, status: true, key: true, keyHash: true, createdAt: true, updatedAt: true },
         });
 
         if (!apiKey) {
@@ -127,6 +128,9 @@ const revokeApiKeyController = async (req, res, next) => {
             data: { status: 'REVOKED' },
             select: { Id: true, key: true, status: true, createdAt: true, updatedAt: true },
         });
+
+        // Invalidate Redis cache so revocation takes effect immediately
+        await invalidateApiKeyCache(apiKey.keyHash);
 
         const safeApiKey = {
             Id: revokedKey.Id,
@@ -161,6 +165,15 @@ const rotateApiKeyController = async (req, res, next) => {
             throw new AppError('Project not found', 404, 'PROJECT_NOT_FOUND');
         }
 
+        // Look up the key being rotated so we can invalidate its cache entry
+        const keyToRotate = await prisma.aPIKey.findFirst({
+            where: { Id: apiKeyId, projectId },
+            select: { keyHash: true, status: true },
+        });
+        if (!keyToRotate) {
+            throw new AppError('API key not found', 404, 'API_KEY_NOT_FOUND');
+        }
+
         // Perform atomic rotation via service
         let newApiKey;
         try {
@@ -174,6 +187,9 @@ const rotateApiKeyController = async (req, res, next) => {
             }
             throw serviceError;
         }
+
+        // Invalidate Redis cache for the revoked (old) key
+        await invalidateApiKeyCache(keyToRotate.keyHash);
 
         res.status(200).json({
             success: true,

@@ -2,7 +2,7 @@ import { prisma } from '../config/prisma.client.js';
 import { Queue } from 'bullmq';
 
 const LEASE_DURATION_MS = 10 * 60 * 1000;
-const POLL_INTERVAL_MS = 3000;
+const POLL_INTERVAL_MS = 250;
 const MAX_EVENTS_PER_CYCLE = 10;
 const RELAY_PUBLICATION_CONCURRENCY = 3;
 const NOTIFICATION_QUEUE_NAME = 'notification-queue';
@@ -92,6 +92,37 @@ export async function claimEvent(outboxEventId) {
     return claimed[0] ?? null;
 }
 
+/**
+ * Claim up to `batchSize` pending outbox events in a single DB round trip.
+ *
+ * Uses a CTE with FOR UPDATE SKIP LOCKED to atomically lock and return the
+ * oldest PENDING rows, then updates them to CLAIMED in the same statement.
+ * Competing relays automatically skip already-locked rows, so no two relays
+ * can claim the same event. The lease check (claimed_at freshness) is applied
+ * inside the UPDATE so recently-claimed rows are not reclaimed.
+ *
+ * @param {number} batchSize - max number of events to claim
+ * @returns {Promise<Array>} claimed outbox event rows
+ */
+export async function claimEventsBatch(batchSize) {
+    const staleBefore = new Date(Date.now() - LEASE_DURATION_MS);
+    const claimed = await prisma.$queryRaw`
+        WITH to_claim AS (
+            SELECT "id" FROM "OutboxEvent"
+            WHERE "status"::text = 'PENDING'
+            ORDER BY "created_at" ASC
+            LIMIT ${batchSize}
+            FOR UPDATE SKIP LOCKED
+        )
+        UPDATE "OutboxEvent"
+        SET "status" = 'CLAIMED', "claimed_at" = NOW()
+        WHERE "id" IN (SELECT "id" FROM to_claim)
+          AND ("claimed_at" IS NULL OR "claimed_at" < ${staleBefore})
+        RETURNING *
+    `;
+    return claimed;
+}
+
 export async function pushJobToBullMQ({ outboxEventId, entity_type, entity_id, event_type, payload }) {
     await getQueue().add('process-notification', {
         outboxEventId,
@@ -129,27 +160,12 @@ async function relayCycle() {
 
     const fetchStart = nowMs();
     await reclaimStaleClaims();
-    const available = await fetchAvailableEventsRaw();
+    const claimedEvents = await claimEventsBatch(MAX_EVENTS_PER_CYCLE);
     const fetchDurationMs = nowMs() - fetchStart;
-    const candidatesFetched = available.length;
+    const candidatesFetched = claimedEvents.length;
 
-    let claimedCount = 0;
-    const claimDurations = [];
-    const claimedEvents = [];
-
-    for (const event of available) {
-        if (claimedCount >= MAX_EVENTS_PER_CYCLE) break;
-
-        const claimStart = nowMs();
-        const claimed = await claimEvent(event.id);
-        const claimDurationMs = nowMs() - claimStart;
-        claimDurations.push(claimDurationMs);
-
-        if (!claimed) continue;
-
-        claimedCount++;
-        claimedEvents.push(claimed);
-    }
+    let claimedCount = claimedEvents.length;
+    const claimDurations = claimedEvents.map(() => 0);
 
     const bullmqDurations = [];
     const publishedUpdateDurations = [];

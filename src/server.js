@@ -1,4 +1,5 @@
 import {prisma} from "./config/prisma.client.js";
+import { ensureRedisConnected } from "./config/redis.js";
 
 import dotenv from "dotenv";
 dotenv.config();
@@ -37,6 +38,9 @@ app.get("/test-db", async (req, res) => {
 
 async function startServer() {
   await prisma.$connect();
+  // Eagerly connect Redis at startup so the first request doesn't pay a
+  // cold-start connection penalty on the rate-limit path.
+  await ensureRedisConnected();
   const server = app.listen(PORT, () => {
     logger.info(`Server is running on port ${PORT}`);
   });
