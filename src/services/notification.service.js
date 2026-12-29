@@ -1,6 +1,7 @@
 import { prisma } from '../config/prisma.client.js';
 import { OutboxStatus, NotificationStatus, NotificationType } from '@prisma/client';
 import { AppError } from '../utils/appError.js';
+import crypto from 'crypto';
 
 const SUPPORTED_TYPES = Object.values(NotificationType);
 
@@ -14,10 +15,7 @@ const SAFE_FIELDS = {
   provider: true,
   provider_outcome: true,
   provider_outcome_at: true,
-};
-
-
-const getNotificationById = async (notificationId, projectId) => {
+};const getNotificationById = async (notificationId, projectId) => {
     const notification = await prisma.notification.findFirst({
         where: {
             id: notificationId,
@@ -123,36 +121,66 @@ const createNotification = async (project, data, tx = prisma) => {
         }
     }
 
-    // Atomic transaction: create Notification + OutboxEvent together
-    const result = await tx.$transaction(async (txClient) => {
-        // 1. Create Notification record
-        const notification = await txClient.notification.create({
-            data: {
-                projectId: project.Id,
-                type,
-                payload,
-                status: 'PENDING',
-            },
-        });
+    // Single-round-trip atomic write: insert Notification + OutboxEvent in one
+    // SQL statement via a CTE. Preserves full ACID atomicity (both inserts
+    // commit or roll back together) while cutting 4 WAN round trips down to 1.
+    const notificationId = crypto.randomUUID();
+    const outboxEventId = crypto.randomUUID();
+    const eventType = `notification_${type}_send`;
+    const outboxPayload = { ...payload, notificationId };
+    const payloadJson = JSON.stringify(payload);
+    const outboxPayloadJson = JSON.stringify(outboxPayload);
 
-        // 2. Create OutboxEvent linked to the notification
-        const outboxEvent = await txClient.outboxEvent.create({
-            data: {
-                entity_type: 'notification',
-                entity_id: notification.id,
-                event_type: `notification_${type}_send`,
-                payload: {
-                    ...payload,
-                    notificationId: notification.id,
-                },
-                status: OutboxStatus.PENDING,
-            },
-        });
+    const [row] = await tx.$queryRaw`
+        WITH new_notification AS (
+            INSERT INTO "Notification" ("id", "projectId", "type", "payload", "status", "createdAt", "updatedAt")
+            VALUES (${notificationId}, ${project.Id}, ${type}, ${payloadJson}::json, 'PENDING', NOW(), NOW())
+            RETURNING "id" AS n_id, "projectId" AS n_projectId, "type" AS n_type,
+                      "payload" AS n_payload, "status" AS n_status,
+                      "createdAt" AS n_createdAt, "updatedAt" AS n_updatedAt
+        ),
+        new_outbox AS (
+            INSERT INTO "OutboxEvent" ("id", "entity_type", "entity_id", "event_type", "payload", "status", "created_at")
+            SELECT ${outboxEventId}, 'notification', n_id, ${eventType}, ${outboxPayloadJson}::json, 'PENDING', NOW()
+            FROM new_notification
+            RETURNING "id" AS o_id, "entity_type" AS o_entity_type, "entity_id" AS o_entity_id,
+                      "event_type" AS o_event_type, "payload" AS o_payload, "status" AS o_status,
+                      "created_at" AS o_created_at
+        )
+        SELECT
+            n."n_id", n."n_projectId", n."n_type", n."n_payload", n."n_status", n."n_createdAt", n."n_updatedAt",
+            o."o_id", o."o_entity_type", o."o_entity_id", o."o_event_type", o."o_payload", o."o_status", o."o_created_at"
+        FROM new_notification n CROSS JOIN new_outbox o
+    `;
 
-        return { notification, outboxEvent };
-    });
+    const parseJson = (value) => {
+        if (typeof value === 'string') {
+            try { return JSON.parse(value); } catch { return value; }
+        }
+        return value;
+    };
 
-    return result;
+    const notification = {
+        id: row.n_id,
+        projectId: row.n_projectId,
+        type: row.n_type,
+        payload: parseJson(row.n_payload),
+        status: row.n_status,
+        createdAt: row.n_createdAt,
+        updatedAt: row.n_updatedAt,
+    };
+
+    const outboxEvent = {
+        id: row.o_id,
+        entity_type: row.o_entity_type,
+        entity_id: row.o_entity_id,
+        event_type: row.o_event_type,
+        payload: parseJson(row.o_payload),
+        status: row.o_status,
+        created_at: row.o_created_at,
+    };
+
+    return { notification, outboxEvent };
 };
 
 

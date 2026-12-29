@@ -29,6 +29,58 @@ function createMockPrisma() {
   };
 
   return {
+    $queryRaw: async (strings, ...values) => {
+      // Simulate the single-CTE insert: values are
+      // [notificationId, projectId, type, payloadJson, outboxEventId, eventType, outboxPayloadJson]
+      const [
+        notificationId,
+        projectId,
+        type,
+        payloadJson,
+        outboxEventId,
+        eventType,
+        outboxPayloadJson,
+      ] = values;
+
+      const notification = {
+        id: notificationId,
+        projectId,
+        type,
+        payload: typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson,
+        status: 'PENDING',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      notifications.set(notificationId, notification);
+
+      const outboxEvent = {
+        id: outboxEventId,
+        entity_type: 'notification',
+        entity_id: notificationId,
+        event_type: eventType,
+        payload: typeof outboxPayloadJson === 'string' ? JSON.parse(outboxPayloadJson) : outboxPayloadJson,
+        status: 'PENDING',
+        created_at: new Date(),
+      };
+      outboxEvents.set(outboxEventId, outboxEvent);
+
+      return [{
+        n_id: notificationId,
+        n_projectId: projectId,
+        n_type: type,
+        n_payload: notification.payload,
+        n_status: 'PENDING',
+        n_createdAt: notification.createdAt,
+        n_updatedAt: notification.updatedAt,
+        o_id: outboxEventId,
+        o_entity_type: 'notification',
+        o_entity_id: notificationId,
+        o_event_type: eventType,
+        o_payload: outboxEvent.payload,
+        o_status: 'PENDING',
+        o_created_at: outboxEvent.created_at,
+      }];
+    },
     $transaction: async (callback) => callback(txClient),
     _testData: { notifications, outboxEvents },
   };

@@ -85,6 +85,12 @@ export function createNotificationJobProcessor({
         const canProcess = await markProcessing(notification);
         if (!canProcess) return { notificationId: notification.id, status: notification.status };
 
+        const handoffMs = Date.now() - notification.createdAt.getTime();
+        console.log(
+            `notification_handoff notificationId=${notification.id} type=${notification.type} ` +
+            `projectId=${notification.projectId} handoffMs=${handoffMs}`
+        );
+
         const providerResult = await sendNotification(notification, notification.id);
 
         if (providerResult.outcome === ProviderOutcomeType.DEFINITIVE_SUCCESS) {

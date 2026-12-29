@@ -26,7 +26,8 @@ test('known provider success retries persistence without provider resend', async
         status: NotificationStatus.PENDING,
         provider_request_key: null,
         provider_outcome: ProviderOutcome.PENDING,
-        processing_started_at: null
+        processing_started_at: null,
+        createdAt: new Date('2026-01-01T00:00:00Z')
     };
     const prisma = {
         notification: {
@@ -67,7 +68,8 @@ test('unknown outcome persists unknown and does not resend', async () => {
         status: NotificationStatus.PENDING,
         provider_request_key: null,
         provider_outcome: ProviderOutcome.PENDING,
-        processing_started_at: null
+        processing_started_at: null,
+        createdAt: new Date('2026-01-01T00:00:00Z')
     };
     const prisma = {
         notification: {
@@ -99,7 +101,8 @@ test('permanent SENT persistence failure never invokes provider again', async ()
         status: NotificationStatus.PENDING,
         provider_request_key: null,
         provider_outcome: ProviderOutcome.PENDING,
-        processing_started_at: null
+        processing_started_at: null,
+        createdAt: new Date('2026-01-01T00:00:00Z')
     };
     const prisma = {
         notification: {
@@ -134,7 +137,8 @@ test('definitive provider failure remains a provider failure for retry policy', 
         status: NotificationStatus.PENDING,
         provider_request_key: null,
         provider_outcome: ProviderOutcome.PENDING,
-        processing_started_at: null
+        processing_started_at: null,
+        createdAt: new Date('2026-01-01T00:00:00Z')
     };
     const prisma = {
         notification: {
@@ -164,7 +168,8 @@ test('crash recovery with durable provider success skips provider and persists S
         status: NotificationStatus.PROCESSING,
         provider_request_key: 'crash-success',
         provider_outcome: ProviderOutcome.DEFINITIVE_SUCCESS,
-        processing_started_at: null
+        processing_started_at: null,
+        createdAt: new Date('2026-01-01T00:00:00Z')
     };
     const prisma = {
         notification: {
@@ -214,7 +219,8 @@ test('provider success with transient SENT persistence failure can persist SENT'
         status: NotificationStatus.PENDING,
         provider_request_key: null,
         provider_outcome: ProviderOutcome.PENDING,
-        processing_started_at: null
+        processing_started_at: null,
+        createdAt: new Date('2026-01-01T00:00:00Z')
     };
     const prisma = {
         notification: {
