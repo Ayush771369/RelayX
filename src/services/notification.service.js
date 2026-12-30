@@ -134,18 +134,18 @@ const createNotification = async (project, data, tx = prisma) => {
     const [row] = await tx.$queryRaw`
         WITH new_notification AS (
             INSERT INTO "Notification" ("id", "projectId", "type", "payload", "status", "createdAt", "updatedAt")
-            VALUES (${notificationId}, ${project.Id}, ${type}, ${payloadJson}::json, 'PENDING', NOW(), NOW())
-            RETURNING "id" AS n_id, "projectId" AS n_projectId, "type" AS n_type,
-                      "payload" AS n_payload, "status" AS n_status,
-                      "createdAt" AS n_createdAt, "updatedAt" AS n_updatedAt
+            VALUES (${notificationId}, ${project.Id}, ${type}::"NotificationType", ${payloadJson}::jsonb, 'PENDING'::"NotificationStatus", NOW(), NOW())
+            RETURNING "id" AS "n_id", "projectId" AS "n_projectId", "type" AS "n_type",
+                      "payload" AS "n_payload", "status" AS "n_status",
+                      "createdAt" AS "n_createdAt", "updatedAt" AS "n_updatedAt"
         ),
         new_outbox AS (
             INSERT INTO "OutboxEvent" ("id", "entity_type", "entity_id", "event_type", "payload", "status", "created_at")
-            SELECT ${outboxEventId}, 'notification', n_id, ${eventType}, ${outboxPayloadJson}::json, 'PENDING', NOW()
+            SELECT ${outboxEventId}, 'notification', "n_id", ${eventType}, ${outboxPayloadJson}::jsonb, 'PENDING'::"OutboxStatus", NOW()
             FROM new_notification
-            RETURNING "id" AS o_id, "entity_type" AS o_entity_type, "entity_id" AS o_entity_id,
-                      "event_type" AS o_event_type, "payload" AS o_payload, "status" AS o_status,
-                      "created_at" AS o_created_at
+            RETURNING "id" AS "o_id", "entity_type" AS "o_entity_type", "entity_id" AS "o_entity_id",
+                      "event_type" AS "o_event_type", "payload" AS "o_payload", "status" AS "o_status",
+                      "created_at" AS "o_created_at"
         )
         SELECT
             n."n_id", n."n_projectId", n."n_type", n."n_payload", n."n_status", n."n_createdAt", n."n_updatedAt",

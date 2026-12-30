@@ -257,3 +257,94 @@ test('valid WEBHOOK notification is created with PENDING status', async () => {
   assert.equal(result.notification.status, 'PENDING');
   assert.equal(result.outboxEvent.event_type, 'notification_WEBHOOK_send');
 });
+
+// ==================== SQL CAST TESTS ====================
+
+/**
+ * These tests verify that the $queryRaw CTE in createNotification emits explicit
+ * PostgreSQL casts for enum and JSONB columns. Without them, Postgres throws
+ * 42804 ("column X is of type enum but expression is of type text") and the
+ * ingestion path returns HTTP 500. We capture the raw SQL template strings
+ * (without mocking query execution) and assert the casts are present.
+ */
+function createSqlCapturePrisma() {
+  const captured = { strings: [], values: [] };
+  const txClient = {
+    notification: { create: async () => ({ id: 'n-1' }) },
+    outboxEvent: { create: async () => ({ id: 'o-1' }) },
+    $queryRaw: async (strings, ...values) => {
+      captured.strings.push(strings.raw.join(''));
+      captured.values.push(values);
+      return [{}];
+    },
+    $transaction: async (callback) => callback(txClient),
+  };
+  return { prisma: txClient, captured };
+}
+
+test('$queryRaw CTE casts Notification.type to NotificationType enum', async () => {
+  const { prisma, captured } = createSqlCapturePrisma();
+  await runCreateNotification(prisma, { Id: 'proj-1' }, {
+    type: 'EMAIL',
+    payload: { to: 'a@b.com', subject: 'Hi', body: 'There' },
+  });
+
+  const sql = captured.strings.join('');
+  assert.ok(sql.includes('::"NotificationType"'),
+    `SQL must cast type to NotificationType enum. Got: ${sql.slice(0, 300)}`);
+});
+
+test('$queryRaw CTE casts Notification.status to NotificationStatus enum', async () => {
+  const { prisma, captured } = createSqlCapturePrisma();
+  await runCreateNotification(prisma, { Id: 'proj-1' }, {
+    type: 'EMAIL',
+    payload: { to: 'a@b.com', subject: 'Hi', body: 'There' },
+  });
+
+  const sql = captured.strings.join('');
+  assert.ok(sql.includes('::"NotificationStatus"'),
+    `SQL must cast status to NotificationStatus enum. Got: ${sql.slice(0, 300)}`);
+});
+
+test('$queryRaw CTE casts OutboxEvent.status to OutboxStatus enum', async () => {
+  const { prisma, captured } = createSqlCapturePrisma();
+  await runCreateNotification(prisma, { Id: 'proj-1' }, {
+    type: 'EMAIL',
+    payload: { to: 'a@b.com', subject: 'Hi', body: 'There' },
+  });
+
+  const sql = captured.strings.join('');
+  assert.ok(sql.includes('::"OutboxStatus"'),
+    `SQL must cast outbox status to OutboxStatus enum. Got: ${sql.slice(0, 300)}`);
+});
+
+test('$queryRaw CTE casts payload columns to jsonb', async () => {
+  const { prisma, captured } = createSqlCapturePrisma();
+  await runCreateNotification(prisma, { Id: 'proj-1' }, {
+    type: 'EMAIL',
+    payload: { to: 'a@b.com', subject: 'Hi', body: 'There' },
+  });
+
+  const sql = captured.strings.join('');
+  assert.ok(sql.includes('::jsonb'),
+    `SQL must cast payload columns to jsonb. Got: ${sql.slice(0, 300)}`);
+});
+
+test('$queryRaw CTE uses quoted aliases so camelCase column names survive Postgres case-folding', async () => {
+  const { prisma, captured } = createSqlCapturePrisma();
+  await runCreateNotification(prisma, { Id: 'proj-1' }, {
+    type: 'EMAIL',
+    payload: { to: 'a@b.com', subject: 'Hi', body: 'There' },
+  });
+
+  const sql = captured.strings.join('');
+  // Unquoted AS aliases get case-folded to lowercase by Postgres; quoted aliases preserve case.
+  // The outer SELECT references n."n_projectId", n."n_createdAt", n."n_updatedAt" with quotes,
+  // so the RETURNING aliases must also be quoted to match.
+  assert.ok(sql.includes('"projectId" AS "n_projectId"'),
+    `SQL must quote n_projectId alias. Got: ${sql.slice(0, 400)}`);
+  assert.ok(sql.includes('"createdAt" AS "n_createdAt"'),
+    `SQL must quote n_createdAt alias. Got: ${sql.slice(0, 400)}`);
+  assert.ok(sql.includes('"updatedAt" AS "n_updatedAt"'),
+    `SQL must quote n_updatedAt alias. Got: ${sql.slice(0, 400)}`);
+});

@@ -135,6 +135,9 @@ let started = 0;
 const latencies = [];
 const statusCounts = {}; // status code (or 'NETWORK_ERROR') -> count
 let networkErrors = 0;
+let consecutiveErrors = 0;   // consecutive 5xx responses
+const MAX_CONSECUTIVE_ERRORS = 10;
+let firstErrorBody = '';     // body of the first 5xx, printed on abort
 
 const startWall = Date.now();
 
@@ -148,12 +151,30 @@ function statusKey(res) {
   return res && typeof res === 'object' && 'statusCode' in res ? String(res.statusCode) : String(res);
 }
 
-function record({ status, ms }) {
+function record({ status, ms, body }) {
   completed++;
   latencies.push(ms);
   const key = statusKey({ statusCode: status });
   statusCounts[key] = (statusCounts[key] || 0) + 1;
   if (key === 'NETWORK_ERROR') networkErrors++;
+
+  const num = Number(key);
+  const isServerError = !isNaN(num) && num >= 500;
+  if (isServerError) {
+    consecutiveErrors++;
+    if (!firstErrorBody && body) firstErrorBody = body.slice(0, 500);
+    if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+      done = true;
+      console.error(
+        `\n[fail-fast] Aborted after ${MAX_CONSECUTIVE_ERRORS} consecutive 5xx responses. ` +
+        `First error body: ${firstErrorBody || '(none)'}`
+      );
+      report();
+      return;
+    }
+  } else {
+    consecutiveErrors = 0;
+  }
 }
 
 function logProgress(tag) {
@@ -183,7 +204,7 @@ function sendOne() {
     res.on('end', () => {
       const end = process.hrtime.bigint();
       const ms = Number(end - start) / 1e6;
-      record({ status: res.statusCode, ms });
+      record({ status: res.statusCode, ms, body });
       inFlight--;
       if (res.statusCode !== 201 && process.env.DEBUG) {
         console.log(`  non-201: ${res.statusCode} ${body.slice(0, 200)}`);
@@ -223,33 +244,26 @@ function pumpBurst() {
 
 // ---------- paced mode (steady arrival) ----------
 
-function scheduleNext() {
-  if (done || sent >= total) {
-    if (completed >= total) {
-      done = true;
-      report();
-    }
-    return;
-  }
-  const nextTime = startWall + sent * intervalMs;
-  const delay = Math.max(0, nextTime - Date.now());
-  setTimeout(() => {
+async function runPaced() {
+  for (let i = 0; i < total; i++) {
+    if (done) break;
     sendOne();
     sent++;
-    scheduleNext();
-  }, delay);
+    if (sent % PROGRESS_EVERY === 0) {
+      logProgress(`sent=${sent}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  if (!done) {
+    done = true;
+    report();
+  }
 }
 
 // ---------- completion / reporting ----------
 
 function pumpOrSchedule() {
-  if (paced) {
-    if (completed % PROGRESS_EVERY === 0 && completed > 0) {
-      logProgress(`sent=${sent}`);
-    }
-    scheduleNext();
-    return;
-  }
+  if (paced) return; // runPaced owns scheduling; completion handler does nothing here
   if (completed % PROGRESS_EVERY === 0 && completed > 0) {
     logProgress(`started=${started}`);
   }
@@ -308,7 +322,7 @@ console.log(
 
 // Kick off
 if (paced) {
-  scheduleNext();
+  runPaced();
 } else {
   pumpBurst();
 }
